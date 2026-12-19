@@ -67,6 +67,6 @@ npm run dev
 - ORM models are in `backend/app/models/models.py`
 
 ### Testing
-- Backend: `cd backend && python -m pytest tests/ -v`
+- Backend: `python -m pytest` (from the project root)
 - Frontend lint: `cd frontend && npm run lint`
 - E2E: `cd frontend && npx playwright test`

@@ -1,7 +1,7 @@
 # FinWise ML Platform — Development Commands
 # Usage: make <target>
 
-.PHONY: help dev backend frontend test lint format security migrate seed docker-up docker-down clean
+.PHONY: help dev backend frontend test lint format security migrate seed docker-up docker-down train-model clean
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | sort | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-20s\033[0m %s\n", $$1, $$2}'
@@ -12,7 +12,7 @@ dev: ## Start backend + frontend in parallel
 	$(MAKE) -j2 backend frontend
 
 backend: ## Start Flask backend server
-	cd backend && python app_v2_secure.py
+	python backend/start.py
 
 frontend: ## Start Next.js frontend dev server
 	cd frontend && npm run dev
@@ -20,13 +20,13 @@ frontend: ## Start Next.js frontend dev server
 # === Testing ===
 
 test: ## Run all tests with coverage
-	cd backend && python -m pytest tests/ -v --cov=app --cov-report=html --cov-report=term
+	python -m pytest --cov=backend/app --cov-report=html --cov-report=term
 
 test-unit: ## Run only unit tests
-	cd backend && python -m pytest tests/ -v -m unit
+	python -m pytest -m unit
 
 test-integration: ## Run only integration tests
-	cd backend && python -m pytest tests/ -v -m integration
+	python -m pytest -m integration
 
 # === Code Quality ===
 
@@ -74,7 +74,10 @@ docker-logs: ## View Docker logs
 # === Fairness ===
 
 fairness-check: ## Run fairness analysis
-	cd backend && python -m scripts.run_fairness_check
+	python scripts/run_fairness_check.py
+
+train-model: ## Train the production model (not stored in git)
+	cd backend && python train_production_max_fair_model.py && python build_mining_report.py
 
 # === Cleanup ===
 

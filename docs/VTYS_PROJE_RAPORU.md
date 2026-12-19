@@ -302,5 +302,5 @@ Bu veri tabani yapisi gelecekte su alanlarda da gelistirilebilir:
 
 1. SQL ekleri: [VTYS_EK_SQL.sql](VTYS_EK_SQL.sql)
 2. Analiz sorgulari: [VTYS_ANALIZ_SORGULARI.sql](VTYS_ANALIZ_SORGULARI.sql)
-3. Temel sema referansi: [init_postgres.sql](init_postgres.sql)
+3. Temel sema referansi: `backend/alembic/versions/` (eski `init_postgres.sql` kaldırıldı)
 4. ORM modeli referansi: [database_models.py](database_models.py)

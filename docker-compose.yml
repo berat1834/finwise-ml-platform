@@ -4,11 +4,11 @@ services:
     build: 
       context: ./frontend
       dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: http://localhost:5000
     container_name: finwise-frontend
     ports:
       - "3001:3000"
-    environment:
-      - NEXT_PUBLIC_API_URL=http://localhost:5000
     depends_on:
       - api
 
@@ -21,6 +21,7 @@ services:
     ports:
       - "5000:5000"
     environment:
+      - FLASK_ENV=development
       - FLASK_APP=app_v2_secure.py
       - JWT_SECRET_KEY=${JWT_SECRET_KEY}
       - SECRET_KEY=${SECRET_KEY}

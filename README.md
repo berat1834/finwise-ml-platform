@@ -63,16 +63,18 @@ Eğitilen modelimiz test verisi üzerinde şu sonuçlara ulaşmıştır:
 
 | Metrik | Değer |
 | :--- | :--- |
-| **Accuracy (Doğruluk)** | %93.03 |
-| **F1-Score** | %96 |
-| **ROC-AUC** | 0.XX |
+| **Accuracy (Doğruluk)** | %83,8 |
+| **ROC-AUC** | 0,754 |
+| Precision (Reddedilen) | %63,9 |
+| Recall (Reddedilen) | %59,5 |
+| Onay oranı, en düşük / en yüksek gelir dilimi | 0,85 (%80 kuralını geçiyor) |
+| Onay oranı, en düşük / en yüksek konut durumu | 0,75 (%80 kuralını **geçmiyor**) |
 
-| Precision (Onaylanan) | %93 |
-| Recall (Onaylanan) | %99 |
-| F1-Score (Onaylanan) | %96 |
-| Precision (Reddedilen) | %96 |
-| Recall (Reddedilen) | %72 |
-| F1-Score (Reddedilen) | %82 |
+Değerler `backend/production_model.joblib` modelinin, eğitimde kullanılmayan 6.514 kayıtlık test ayrımındaki
+sonuçlarıdır. Yeniden ölçmek için `python scripts/run_fairness_check.py`, yeni model eğitmek için
+`make train-model` kullanın. Model dosyası boyutu nedeniyle repoda yer almaz; yeni klonda önce eğitilmelidir.
+
+> Aşağıdaki görseller önceki bir modele aittir, yukarıdaki tabloyla eşleşmez.
 
 ### Model Evaluation Visuals
 
@@ -88,23 +90,39 @@ Eğitilen modelimiz test verisi üzerinde şu sonuçlara ulaşmıştır:
 
 ## ⚙️ Kurulum ve Kullanım
 
-1. Projeyi klonlayın:
-   ```bash
+Gerekenler: Python 3.12+ ve Node.js 20+. Komutlar Windows PowerShell içindir.
+
+1. Projeyi indirin ve paketleri kurun:
+   ```powershell
    git clone https://github.com/berat1834/finwise-ml-platform.git
+   cd finwise-ml-platform
+   python -m venv .venv
+   .venv\Scripts\pip install -r backend\requirements.txt
    ```
-2. Gerekli kütüphaneleri yükleyin:
-   ```bash
-   pip install -r requirements.txt
+2. `backend\.env.example` dosyasını `backend\.env` adıyla kopyalayın. `SECRET_KEY` ve `JWT_SECRET_KEY` için birer rastgele değer üretin,
+   `DATABASE_URL` satırını `sqlite:///finwise_credit.db` yapın:
+   ```powershell
+   python -c "import secrets; print(secrets.token_hex(32))"
    ```
-3. Modeli eğitin veya hazır modeli kullanın:
-   ```bash
-   python kredi_basvuru_sistemi.py
+3. Modeli eğitin (bir kez, yaklaşık 1 dakika) ve yönetici hesabını oluşturun. Şifre ekrana bir kez yazılır:
+   ```powershell
+   cd backend
+   ..\.venv\Scripts\python train_production_max_fair_model.py
+   ..\.venv\Scripts\python build_mining_report.py
+   ..\.venv\Scripts\python seed_db.py
+   cd ..
    ```
-4. Web sunucusunu başlatın:
-   ```bash
-   python app.py
+4. Backend'i başlatın:
+   ```powershell
+   .venv\Scripts\python backend\start.py
    ```
-5. Tarayıcıdan `http://localhost:5000` adresine gidin.
+5. Ayrı bir pencerede arayüzü başlatın (`frontend\.env.example` dosyasını önce `frontend\.env.local` adıyla kopyalayın):
+   ```powershell
+   cd frontend
+   npm install
+   npm run dev
+   ```
+6. Tarayıcıda `http://localhost:3000` adresini açın.
 
 ### API Kullanımı
 
@@ -268,15 +286,3 @@ Sorularınız için issue açabilirsiniz.
 ---
 
 ⭐ Projeyi beğendiyseniz yıldız vermeyi unutmayın!
-
----
-
-### Bu README'yi Yükledikten Sonra Yapman Gerekenler:
-
-1.  **Metrikleri Güncelle:** Tablodaki `%XX.X` kısımlarına kendi modelinden aldığın doğruluk skorlarını yaz. (Gerçekçi rakamlar her zaman daha çok güven verir.)
-2.  **Görseller:** Modelin eğitim aşamasından bir grafik (örneğin *Feature Importance* veya *ROC Curve*) görselini `images/` klasörüne atıp README'ye ekleyebilirsin.
-3.  **Requirements:** Projende kullandığın kütüphanelerin listesini içeren bir `requirements.txt` dosyasının ana dizinde olduğundan emin ol.
-
-**FinWise** şimdi çok daha ağırbaşlı ve profesyonel duruyor! 
-
-Sırada ne var Berat? GitHub profilinin ana kapak sayfasını (**Profile README**) mı yapalım, yoksa web siten için içerik mi üretelim?

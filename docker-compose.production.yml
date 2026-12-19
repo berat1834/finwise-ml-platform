@@ -43,12 +43,13 @@ services:
   # API Service
   api:
     build:
-      context: .
+      context: ./backend
       dockerfile: Dockerfile.production
     container_name: credit-risk-api
     restart: always
     ports:
-      - "${API_PORT:-5000}:5000"
+      # Local only: public traffic must go through nginx, which sets the client address
+      - "127.0.0.1:${API_PORT:-5000}:5000"
     environment:
       # Flask
       FLASK_ENV: production
@@ -59,6 +60,9 @@ services:
       JWT_SECRET_KEY: ${JWT_SECRET_KEY}
       JWT_ACCESS_TOKEN_EXPIRES: ${JWT_ACCESS_TOKEN_EXPIRES:-3600}
       
+      # nginx is the only proxy in front of the API
+      TRUSTED_PROXY_COUNT: 1
+      
       # Database
       DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
       
@@ -66,8 +70,8 @@ services:
       REDIS_URL: redis://redis:6379/0
       
       # Model
-      MODEL_PATH: /app/model_production_fair.joblib
-      MODEL_META_PATH: /app/model_production_fair_meta.json
+      MODEL_PATH: /app/production_model.joblib
+      MODEL_META_PATH: /app/production_model_meta.json
       
       # Logging
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
@@ -78,8 +82,8 @@ services:
       # Workers
       WORKERS: ${WORKERS:-4}
     volumes:
-      - ./model_production_fair.joblib:/app/model_production_fair.joblib:ro
-      - ./model_production_fair_meta.json:/app/model_production_fair_meta.json:ro
+      - ./backend/production_model.joblib:/app/production_model.joblib:ro
+      - ./backend/production_model_meta.json:/app/production_model_meta.json:ro
       - ./logs:/app/logs
       - ./monitoring_reports:/app/monitoring_reports
       - ./bias_reports:/app/bias_reports

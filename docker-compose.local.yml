@@ -3,7 +3,7 @@ version: '3.8'
 services:
   # Web Application
   web:
-    build: .
+    build: ./backend
     container_name: finwise-web
     restart: unless-stopped
     ports:
@@ -11,6 +11,7 @@ services:
     env_file:
       - .env
     environment:
+      - FLASK_ENV=development
       - DATABASE_URL=${DATABASE_URL}
     depends_on:
       - postgres
@@ -29,7 +30,6 @@ services:
       - "5433:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
-      - ./init_postgres.sql:/docker-entrypoint-initdb.d/init.sql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres -d finwise_production"]
       interval: 10s

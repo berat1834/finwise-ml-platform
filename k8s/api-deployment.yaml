@@ -39,6 +39,11 @@ spec:
             secretKeyRef:
               name: credit-risk-secrets
               key: JWT_SECRET_KEY
+        - name: DATABASE_URL
+          valueFrom:
+            secretKeyRef:
+              name: credit-risk-secrets
+              key: DATABASE_URL
         envFrom:
         - configMapRef:
             name: credit-risk-config
