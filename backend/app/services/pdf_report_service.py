@@ -6,6 +6,11 @@ Generates corporate, high-resolution PDF evaluation reports using ReportLab.
 import io
 import hashlib
 from datetime import datetime
+from pathlib import Path
+from xml.sax.saxutils import escape
+
+from reportlab.pdfbase import pdfmetrics
+from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
@@ -19,8 +24,15 @@ from reportlab.platypus import (
     HRFlowable,
 )
 
+# The built-in PDF fonts lack ş, ğ, ı and İ, so an embedded Unicode font is required.
+_FONT_DIR = Path(__file__).resolve().parent.parent / "assets" / "fonts"
+FONT, FONT_BOLD = "DejaVuSans", "DejaVuSans-Bold"
+for _name in (FONT, FONT_BOLD):
+    pdfmetrics.registerFont(TTFont(_name, str(_FONT_DIR / f"{_name}.ttf")))
+pdfmetrics.registerFontFamily(FONT, normal=FONT, bold=FONT_BOLD, italic=FONT, boldItalic=FONT_BOLD)
 
-def generate_credit_report_pdf(app_record, analyst_user=None) -> bytes:
+
+def generate_credit_report_pdf(app_record, analyst_user=None, di_ratio=None) -> bytes:
     """
     Generates a professional banking credit report PDF for an Application record.
     Returns bytes of the generated PDF.
@@ -48,7 +60,7 @@ def generate_credit_report_pdf(app_record, analyst_user=None) -> bytes:
     title_style = ParagraphStyle(
         "ReportTitle",
         parent=styles["Normal"],
-        fontName="Helvetica-Bold",
+        fontName=FONT_BOLD,
         fontSize=18,
         leading=22,
         textColor=primary_color,
@@ -56,7 +68,7 @@ def generate_credit_report_pdf(app_record, analyst_user=None) -> bytes:
     subtitle_style = ParagraphStyle(
         "ReportSubtitle",
         parent=styles["Normal"],
-        fontName="Helvetica",
+        fontName=FONT,
         fontSize=10,
         leading=14,
         textColor=colors.HexColor("#64748b"),
@@ -64,7 +76,7 @@ def generate_credit_report_pdf(app_record, analyst_user=None) -> bytes:
     section_heading = ParagraphStyle(
         "SectionHeading",
         parent=styles["Normal"],
-        fontName="Helvetica-Bold",
+        fontName=FONT_BOLD,
         fontSize=12,
         leading=16,
         textColor=brand_blue,
@@ -73,7 +85,7 @@ def generate_credit_report_pdf(app_record, analyst_user=None) -> bytes:
     body_style = ParagraphStyle(
         "ReportBody",
         parent=styles["Normal"],
-        fontName="Helvetica",
+        fontName=FONT,
         fontSize=9,
         leading=12,
         textColor=colors.HexColor("#1e293b"),
@@ -81,7 +93,7 @@ def generate_credit_report_pdf(app_record, analyst_user=None) -> bytes:
     bold_style = ParagraphStyle(
         "ReportBold",
         parent=styles["Normal"],
-        fontName="Helvetica-Bold",
+        fontName=FONT_BOLD,
         fontSize=9,
         leading=12,
         textColor=colors.HexColor("#0f172a"),
@@ -89,7 +101,7 @@ def generate_credit_report_pdf(app_record, analyst_user=None) -> bytes:
     badge_approved = ParagraphStyle(
         "BadgeApproved",
         parent=styles["Normal"],
-        fontName="Helvetica-Bold",
+        fontName=FONT_BOLD,
         fontSize=13,
         leading=16,
         textColor=emerald_green,
@@ -98,7 +110,7 @@ def generate_credit_report_pdf(app_record, analyst_user=None) -> bytes:
     badge_rejected = ParagraphStyle(
         "BadgeRejected",
         parent=styles["Normal"],
-        fontName="Helvetica-Bold",
+        fontName=FONT_BOLD,
         fontSize=13,
         leading=16,
         textColor=danger_red,
@@ -168,7 +180,7 @@ def generate_credit_report_pdf(app_record, analyst_user=None) -> bytes:
             Paragraph("<b>Başvuru Sahibi:</b>", body_style),
             Paragraph(str(applicant_display), bold_style),
             Paragraph("<b>Talep Edilen Kredi:</b>", body_style),
-            Paragraph(f"{app_record.loan_amnt:,.0f} TRY", bold_style),
+            Paragraph(f"{app_record.loan_amnt:,.0f} USD", bold_style),
         ],
         [
             Paragraph("<b>Müşteri / TCKN No:</b>", body_style),
@@ -178,21 +190,21 @@ def generate_credit_report_pdf(app_record, analyst_user=None) -> bytes:
         ],
         [
             Paragraph("<b>Yıllık Gelir:</b>", body_style),
-            Paragraph(f"{app_record.person_income:,.0f} TRY", body_style),
+            Paragraph(f"{app_record.person_income:,.0f} USD", body_style),
             Paragraph("<b>Faiz Oranı:</b>", body_style),
             Paragraph(f"%{app_record.loan_int_rate or 0.0:.2f}", body_style),
         ],
         [
-            Paragraph("<b>Gelire Oran (DTI):</b>", body_style),
+            Paragraph("<b>Kredi / Gelir:</b>", body_style),
             Paragraph(f"%{(app_record.loan_percent_income or 0.0) * 100:.1f}", body_style),
-            Paragraph("<b>Kredi Notu Sınıfı:</b>", body_style),
-            Paragraph(f"Grade {app_record.loan_grade or 'B'}", body_style),
+            Paragraph("<b>Yaş:</b>", body_style),
+            Paragraph(str(app_record.person_age), body_style),
         ],
         [
             Paragraph("<b>Çalışma Süresi:</b>", body_style),
             Paragraph(f"{app_record.person_emp_length or 0} Yıl", body_style),
-            Paragraph("<b>Temerrüt Kaydı:</b>", body_style),
-            Paragraph("Var (Sicil Bozuk)" if app_record.cb_person_default_on_file == "Y" else "Yok (Temiz)", bold_style),
+            Paragraph("<b>Ödenmemiş Borç:</b>", body_style),
+            Paragraph("Var" if app_record.cb_person_default_on_file == "Y" else "Yok", bold_style),
         ],
         [
             Paragraph("<b>Konut Durumu:</b>", body_style),
@@ -213,13 +225,16 @@ def generate_credit_report_pdf(app_record, analyst_user=None) -> bytes:
     story.append(Spacer(1, 14))
 
     # 4. SHAP Feature Attribution
-    story.append(Paragraph("2. Model Kararını Etkileyen En Önemli Faktörler (Explainable AI / SHAP)", section_heading))
+    shap_data = app_record.shap_values if isinstance(app_record.shap_values, list) else []
+    is_shap = bool(shap_data) and all(i.get("method") == "shap" for i in shap_data)
+    factor_title = "SHAP" if is_shap else "Kural Tabanlı Yaklaşık Açıklama"
+    story.append(Paragraph(f"2. Kararla İlişkili Öne Çıkan Faktörler ({factor_title})", section_heading))
     feature_labels = {
-        "loan_percent_income": "Gelire Oran (Kredi / Gelir Oranı)",
+        "loan_percent_income": "Kredinin Gelire Oranı",
         "loan_int_rate": "Uygulanan Faiz Oranı",
         "loan_amnt": "Talep Edilen Kredi Tutarı",
         "person_income": "Başvuru Sahibinin Geliri",
-        "cb_person_default_on_file": "Önceki Temerrüt / Takip Kaydı",
+        "cb_person_default_on_file": "Geçmişte Ödenmemiş Borç",
         "person_emp_length": "İstihdam ve Çalışma Süresi",
         "person_home_ownership": "Mülkiyet Durumu",
         "cb_person_cred_hist_length": "Kredi Geçmişi Süresi",
@@ -229,12 +244,11 @@ def generate_credit_report_pdf(app_record, analyst_user=None) -> bytes:
     shap_rows = [
         [
             Paragraph("<b>Öznitelik (Faktör)</b>", bold_style),
-            Paragraph("<b>Model Katkısı (SHAP)</b>", bold_style),
+            Paragraph("<b>Model Katkısı (SHAP)</b>" if is_shap else "<b>Yaklaşık Etki</b>", bold_style),
             Paragraph("<b>Karara Etki Yönü</b>", bold_style),
         ]
     ]
 
-    shap_data = app_record.shap_values if isinstance(app_record.shap_values, list) else []
     if shap_data:
         for item in shap_data[:5]:
             fname = item.get("feature", "")
@@ -248,16 +262,13 @@ def generate_credit_report_pdf(app_record, analyst_user=None) -> bytes:
                 Paragraph(f"<font color='{color_tag.hexval()}'><b>{impact}</b></font>", body_style),
             ])
     else:
-        shap_rows.append([
-            Paragraph("cb_person_default_on_file", body_style),
-            Paragraph("+0.3500", body_style),
-            Paragraph("<font color='#dc2626'><b>Riski Artırıcı (Olumsuz)</b></font>", body_style),
-        ])
-        shap_rows.append([
-            Paragraph("loan_percent_income", body_style),
-            Paragraph("-0.2200", body_style),
-            Paragraph("<font color='#059669'><b>Riski Düşürücü (Olumlu)</b></font>", body_style),
-        ])
+        # Fraud rejections have reasons instead of model factors
+        for reason in app_record.adverse_action_reasons or ["Açıklama verisi yok"]:
+            shap_rows.append([
+                Paragraph(escape(str(reason)), body_style),
+                Paragraph("-", body_style),
+                Paragraph("-", body_style),
+            ])
 
     t_shap = Table(shap_rows, colWidths=[240, 130, 150])
     t_shap.setStyle(TableStyle([
@@ -276,6 +287,12 @@ def generate_credit_report_pdf(app_record, analyst_user=None) -> bytes:
     hash_payload = f"{app_record.id}-{app_record.decision}-{app_record.loan_amnt}-{now_str}"
     verification_hash = hashlib.sha256(hash_payload.encode()).hexdigest()[:16].upper()
 
+    if di_ratio is None:
+        fairness_text = "Hesaplanmadı (yeterli veri yok)"
+    else:
+        verdict = "Uyumlu" if di_ratio >= 0.80 else "Uyumlu değil"
+        fairness_text = f"80% Kuralı: {verdict} (DI: {di_ratio:.2f})"
+
     sign_data = [
         [
             Paragraph("<b>Değerlendiren Uzman:</b>", body_style),
@@ -285,9 +302,9 @@ def generate_credit_report_pdf(app_record, analyst_user=None) -> bytes:
         ],
         [
             Paragraph("<b>Adillik & BDDK Kuralı:</b>", body_style),
-            Paragraph("80% Kuralı Uyumlu (DI Ratio: 0.85)", body_style),
+            Paragraph(fairness_text, body_style),
             Paragraph("<b>Dijital Paraf:</b>", body_style),
-            Paragraph("ELEKTRONİK OLARAK ONAYLANDI", bold_style),
+            Paragraph("İmzalanmadı", bold_style),
         ],
     ]
     t_sign = Table(sign_data, colWidths=[120, 140, 120, 140])
@@ -305,7 +322,7 @@ def generate_credit_report_pdf(app_record, analyst_user=None) -> bytes:
         "<font size='7' color='#94a3b8'>"
         "Bu rapor 5411 sayılı Bankacılık Kanunu, 6698 sayılı Kişisel Verilerin Korunması Kanunu (KVKK) ve "
         "uluslararası adil borç verme prensipleri (ECOA) çerçevesinde FinWise ML Platform tarafından üretilmiştir. "
-        "Rapor içeriğindeki makine öğrenmesi tahminleri ve SHAP açıklanabilirlik değerleri bağlayıcı kredi tahsis tavsiyesidir. "
+        "Rapor içeriğindeki makine öğrenmesi tahminleri ve faktör açıklamaları yalnızca karar destek amaçlıdır, bağlayıcı değildir. "
         "Yalnızca yetkili kurum personeli tarafından incelenebilir, 3. şahıslarla paylaşılamaz."
         "</font>"
     )

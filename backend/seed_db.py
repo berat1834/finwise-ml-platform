@@ -1,4 +1,5 @@
 import os
+import secrets
 import sys
 
 # Ensure backend directory is in sys.path
@@ -14,19 +15,18 @@ from werkzeug.security import generate_password_hash
 
 with app.app_context():
     db.create_all()
-    # Check if admin exists
-    admin = User.query.filter_by(username="admin").first()
-    if not admin:
-        admin = User(
-            username="admin", 
-            email="admin@finwise.local", 
-            role="admin",
-            password_hash=generate_password_hash("admin")
-        )
-        db.session.add(admin)
-        db.session.commit()
-        print("Admin user created (admin / admin)")
+    if User.query.filter_by(username="admin").first():
+        print("Admin user already exists; left unchanged.")
     else:
-        admin.password_hash = generate_password_hash("admin")
+        password = os.getenv("ADMIN_PASSWORD") or secrets.token_urlsafe(16)
+        db.session.add(User(
+            username="admin",
+            email="admin@finwise.local",
+            role="admin",
+            password_hash=generate_password_hash(password),
+        ))
         db.session.commit()
-        print("Admin user updated (admin / admin)")
+        if os.getenv("ADMIN_PASSWORD"):
+            print("Admin user created with the password from ADMIN_PASSWORD.")
+        else:
+            print(f"Admin user created. Password (shown once): {password}")

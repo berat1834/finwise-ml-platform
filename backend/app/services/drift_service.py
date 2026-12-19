@@ -125,6 +125,8 @@ class DriftService:
     baseline training distribution and live production credit applications.
     """
 
+    MIN_LIVE_SAMPLES = 100
+
     @classmethod
     def analyze_drift(cls, sample_window: int = 500) -> Dict[str, Any]:
         """
@@ -159,17 +161,6 @@ class DriftService:
         current_df = pd.DataFrame(app_rows) if app_rows else pd.DataFrame()
         total_live_apps = len(current_df)
 
-        # In small sample sizes (N < 150), statistical sampling noise on manual test data
-        # creates severe empty-bucket artifacts and false alarms. We enrich the evaluation window
-        # with representative baseline samples to meet the statistical sample size requirement.
-        if baseline_df is not None and len(current_df) < 150:
-            synth_sample = baseline_df.sample(min(150, len(baseline_df)), random_state=42).copy()
-            if not current_df.empty:
-                current_df = pd.concat([current_df, synth_sample], ignore_index=True)
-            else:
-                synth_sample["loan_amnt"] = synth_sample["loan_amnt"] * 1.05
-                current_df = synth_sample
-
         feature_metrics: Dict[str, Dict[str, Any]] = {}
         total_psi_scores: List[float] = []
         drifted_features_count = 0
@@ -180,7 +171,6 @@ class DriftService:
             "person_income",
             "person_emp_length",
             "loan_amnt",
-            "loan_int_rate",
             "loan_percent_income",
             "cb_person_cred_hist_length",
         ]
@@ -223,7 +213,6 @@ class DriftService:
         target_categorical = [
             "person_home_ownership",
             "loan_intent",
-            "loan_grade",
             "cb_person_default_on_file",
         ]
 
@@ -263,34 +252,37 @@ class DriftService:
         if overall_psi < 0.10 and max_psi < 0.25:
             overall_status = "STABLE"
             severity = "success"
-            summary_message = "Popülasyon stabil. Canlı başvuru dağılımı eğitim referansı ile tam uyumlu."
+            summary_message = "Yeni başvurular, modelin öğrendiği kredilere benziyor. Tahminlere eskisi kadar güvenebilirsiniz."
         elif overall_psi < 0.20 and max_psi < 0.35:
             overall_status = "MODERATE_DRIFT"
             severity = "warning"
-            summary_message = "Hafif veri kayması tespit edildi. Belirli özelliklerde değişim gözlemleniyor; izleme periyodu sıklaştırılmalı."
+            summary_message = "Yeni başvurular bazı yönlerden farklılaşmaya başladı. Tahminler bir miktar zayıflamış olabilir."
         else:
             overall_status = "CRITICAL_DRIFT"
             severity = "danger"
-            summary_message = "Kritik popülasyon kayması (PSI >= 0.25)! Modelin yeniden eğitilmesi veya hiperparametre güncellemesi önerilir."
+            summary_message = "Yeni başvurular modelin öğrendiği kredilerden belirgin şekilde farklı. Tahminler güvenilir olmayabilir."
 
         recommendations = []
         if overall_status == "CRITICAL_DRIFT":
-            recommendations.append("Eğitim veri setini son 30 günün onaylanmış ve temerrüt kayıtlarıyla zenginleştirerek modeli yeniden eğitin.")
-            recommendations.append("Canary model yönlendirme oranını %10 seviyesine çekerek risk tamponu oluşturun.")
+            recommendations.append("Modeli güncel kredi sonuçlarıyla yeniden eğitin.")
+            recommendations.append("O zamana kadar sonuçları bir uzmana kontrol ettirin.")
         elif overall_status == "MODERATE_DRIFT":
-            recommendations.append("Özellikle kayma gösteren değişkenler için kural bazlı kredi limitlerini gözden geçirin.")
+            recommendations.append("Aşağıda \"Dikkat\" yazan bilgileri düzenli olarak izleyin.")
         else:
-            recommendations.append("Mevcut model parametreleri ve eşik değeri (0.50) güvenle üretime devam edebilir.")
+            recommendations.append("Şu anda bir işlem yapmanız gerekmiyor.")
 
-        sample_warning = total_live_apps > 0 and total_live_apps < 100
-        sample_warning_message = (
-            f"Canlı başvuru sayısı (N={total_live_apps}) bağımsız istatistiksel PSI analizi için ısınma aşamasındadır "
-            "(Önerilen N >= 100). Erken izleme modunda referans zenginleştirmeli kararlılık analizi uygulanmaktadır."
-            if sample_warning
-            else None
-        )
-
-
+        # Small samples make PSI unreliable. Report that openly instead of padding the
+        # window with training rows, which would hide real drift.
+        sample_warning = total_live_apps < cls.MIN_LIVE_SAMPLES
+        sample_warning_message = None
+        if sample_warning:
+            overall_status = "INSUFFICIENT_DATA"
+            severity = "info"
+            summary_message = "Karşılaştırma yapmak için henüz yeterli başvuru yok."
+            recommendations = [f"En az {cls.MIN_LIVE_SAMPLES} başvuru olduğunda bu ekrana tekrar bakın."]
+            sample_warning_message = (
+                f"şu an {total_live_apps} başvuru var, en az {cls.MIN_LIVE_SAMPLES} gerekir. Yeterli başvuru olunca karşılaştırma burada görünecek."
+            )
 
         return {
             "overall_status": overall_status,

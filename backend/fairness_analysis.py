@@ -18,6 +18,9 @@ import matplotlib.pyplot as plt
 import seaborn as sns
 from sklearn.metrics import confusion_matrix, roc_auc_score
 import warnings
+
+from app.ml.inference import predict_rejection_proba
+
 warnings.filterwarnings('ignore')
 
 from fairlearn.metrics import (
@@ -53,49 +56,19 @@ class FairnessAnalyzer:
         self.ACCEPTABLE_PARITY_DIFFERENCE = 0.10  # 10%
         
     def load_data(self, data_path='credit_risk_dataset.csv'):
-        """Load and prepare data"""
-        try:
-            df = pd.read_csv(data_path)
-        except FileNotFoundError:
-            print(f"Warning: {data_path} not found, generating synthetic data")
-            df = self._generate_synthetic_data(1000)
-        
+        """Return the held-out test split, prepared exactly as in training."""
+        from training_pipeline import load_data, split_dataset
+
+        df = load_data(data_path)
         X = df.drop('loan_status', axis=1)
-        y = df['loan_status']
-        
-        # Use last 30% as test
-        test_size = int(len(df) * 0.3)
-        return X.iloc[-test_size:], y.iloc[-test_size:]
-    
-    def _generate_synthetic_data(self, n=1000):
-        """Generate synthetic credit data"""
-        np.random.seed(42)
-        
-        data = {
-            'person_age': np.random.randint(18, 70, n),
-            'person_income': np.random.lognormal(10.5, 0.5, n),
-            'person_emp_length': np.random.randint(0, 30, n),
-            'loan_amnt': np.random.lognormal(9.5, 0.7, n),
-            'loan_int_rate': np.random.uniform(5, 20, n),
-            'loan_percent_income': np.random.uniform(0.05, 0.5, n),
-            'cb_person_cred_hist_length': np.random.randint(0, 30, n),
-            'person_home_ownership': np.random.choice(['RENT', 'OWN', 'MORTGAGE', 'OTHER'], n, p=[0.4, 0.3, 0.25, 0.05]),
-            'loan_intent': np.random.choice(['PERSONAL', 'EDUCATION', 'MEDICAL', 'VENTURE', 'HOMEIMPROVEMENT', 'DEBTCONSOLIDATION'], n),
-            'loan_grade': np.random.choice(['A', 'B', 'C', 'D', 'E', 'F', 'G'], n, p=[0.1, 0.15, 0.25, 0.25, 0.15, 0.07, 0.03]),
-            'cb_person_default_on_file': np.random.choice(['Y', 'N'], n, p=[0.2, 0.8])
-        }
-        
-        df = pd.DataFrame(data)
-        risk_score = (
-            (df['person_age'] < 25).astype(int) * 0.2 +
-            (df['person_income'] < 30000).astype(int) * 0.3 +
-            (df['loan_percent_income'] > 0.4).astype(int) * 0.3 +
-            (df['cb_person_default_on_file'] == 'Y').astype(int) * 0.4
-        )
-        df['loan_status'] = (risk_score > np.random.uniform(0.3, 0.7, n)).astype(int)
-        
-        return df
-    
+        _, _, X_test, _, _, y_test = split_dataset(X, df['loan_status'])
+        return X_test, y_test
+
+    def predict_approvals(self, X: pd.DataFrame) -> Tuple[np.ndarray, np.ndarray]:
+        """Return (rejection probability, approved flag) per row; 1 means approved."""
+        y_proba = predict_rejection_proba(self.model, X)
+        return y_proba, (y_proba < self.threshold).astype(int)
+
     def create_protected_groups(self, X: pd.DataFrame) -> pd.DataFrame:
         """
         Define protected characteristic groups for fairness analysis
@@ -244,7 +217,7 @@ class FairnessAnalyzer:
         
         for group_name in protected_groups.columns:
             groups = protected_groups[group_name].dropna()
-            valid_idx = groups.index
+            valid_idx = protected_groups.index.get_indexer(groups.index)
             
             try:
                 # Calculate true positive rates per group
@@ -282,7 +255,7 @@ class FairnessAnalyzer:
         
         for group_name in protected_groups.columns:
             groups = protected_groups[group_name].dropna()
-            valid_idx = groups.index
+            valid_idx = protected_groups.index.get_indexer(groups.index)
             
             try:
                 eo_diff = equalized_odds_difference(
@@ -321,9 +294,12 @@ class FairnessAnalyzer:
         """Generate comprehensive regulatory compliance report"""
         print("Generating Fairness & Compliance Report...")
         
-        # Make predictions
-        y_proba = self.model.predict_proba(X)[:, 1]
-        y_pred = (y_proba >= self.threshold).astype(int)
+        # In the data 1 means default/reject. Fairness metrics are about the favourable
+        # outcome, so both labels and predictions are flipped to 1 = approve.
+        y_true = np.asarray(y_true)
+        y_proba, y_pred = self.predict_approvals(X)
+        default_labels = y_true
+        y_true = 1 - y_true
         
         # Create protected groups
         protected_groups = self.create_protected_groups(X)
@@ -331,11 +307,11 @@ class FairnessAnalyzer:
         # Run all analyses
         report = {
             'timestamp': datetime.now().isoformat(),
-            'model_version': self.meta.get('timestamp', 'unknown'),
+            'model_version': self.meta.get('version', 'unknown'),
             'threshold': float(self.threshold),
             'sample_size': len(X),
             'overall_performance': {
-                'roc_auc': float(roc_auc_score(y_true, y_proba)),
+                'roc_auc': float(roc_auc_score(default_labels, y_proba)),
                 'approval_rate': float(y_pred.sum() / len(y_pred))
             },
             'disparate_impact_analysis': self.analyze_disparate_impact(y_pred, protected_groups),
@@ -367,7 +343,7 @@ class FairnessAnalyzer:
         timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
         report_file = self.reports_dir / f'compliance_report_{timestamp}.json'
         with open(report_file, 'w') as f:
-            json.dump(report, f, indent=2)
+            json.dump(report, f, indent=2, default=lambda o: o.item())
         
         print(f"Report saved to: {report_file}")
         

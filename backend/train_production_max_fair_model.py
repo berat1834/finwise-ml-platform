@@ -1,16 +1,38 @@
 import json
-from datetime import datetime
+from datetime import datetime, timezone
 import joblib
 import pandas as pd
-import numpy as np
 
-from sklearn.ensemble import RandomForestClassifier
 from sklearn.pipeline import Pipeline
-from sklearn.metrics import roc_auc_score, accuracy_score
+from sklearn.metrics import accuracy_score, precision_score, recall_score, roc_auc_score
 from fairlearn.reductions import ExponentiatedGradient, DemographicParity
 
 from training_pipeline import load_data, build_pipeline, build_feature_lists, split_dataset
+from app.ml.inference import predict_rejection_proba
 from app.ml.model_constants import PRODUCTION_MODEL_PATH, PRODUCTION_META_PATH
+
+THRESHOLD = 0.5
+
+
+def evaluate_model(model, X_test, y_test, threshold=THRESHOLD) -> dict:
+    """Measure accuracy and fairness with the same scoring the API uses."""
+    proba = predict_rejection_proba(model, X_test)
+    rejected = (proba >= threshold).astype(int)
+    approved = pd.Series(1 - rejected, index=X_test.index)
+
+    quintile = pd.qcut(X_test["person_income"].rank(method="first"), 5, labels=["Q1", "Q2", "Q3", "Q4", "Q5"])
+    income_rates = approved.groupby(quintile, observed=True).mean()
+    home_rates = approved.groupby(X_test["person_home_ownership"]).mean()
+    return {
+        "accuracy": round(float(accuracy_score(y_test, rejected)), 4),
+        "roc_auc": round(float(roc_auc_score(y_test, proba)), 4),
+        "reject_precision": round(float(precision_score(y_test, rejected)), 4),
+        "reject_recall": round(float(recall_score(y_test, rejected)), 4),
+        "approval_rate": round(float(approved.mean()), 4),
+        "income_di_ratio": round(float(income_rates["Q1"] / income_rates["Q5"]), 4),
+        "home_ownership_di_ratio": round(float(home_rates.min() / home_rates.max()), 4),
+        "test_size": int(len(X_test)),
+    }
 
 def get_income_quartile(series):
     return pd.qcut(series, q=4, labels=['Q1', 'Q2', 'Q3', 'Q4'])
@@ -44,7 +66,6 @@ def main():
     
     preprocessor = base_pipe.named_steps['pre']
     X_tr_prep = preprocessor.transform(X_tr)
-    X_test_prep = preprocessor.transform(X_test)
     
     mitigator = ExponentiatedGradient(
         estimator=clf,
@@ -62,32 +83,28 @@ def main():
     ])
     
     print("Evaluating fairness-optimized model...")
-    y_pred = fair_pipe.predict(X_test)
-    y_prob = fair_pipe.predict(X_test)  # ExponentiatedGradient predict returns proba under the hood sometimes, or we just use predict for AUC since fairlearn wraps it.
-    
-    try:
-        auc_val = roc_auc_score(y_test, fair_pipe.predict_proba(X_test)[:, 1])
-    except Exception:
-        auc_val = roc_auc_score(y_test, y_pred)
+    metrics = evaluate_model(fair_pipe, X_test, y_test)
+    print(json.dumps(metrics, indent=2))
 
-    print(f"Fair model AUC: {auc_val:.4f}")
-    print(f"Fair model Accuracy: {accuracy_score(y_test, y_pred):.4f}")
-    
     # Save model
     print("Saving max-fair model to production...")
     joblib.dump(fair_pipe, PRODUCTION_MODEL_PATH)
     
+    now = datetime.now(timezone.utc)
     meta = {
-        "created_at": datetime.utcnow().isoformat() + "Z",
+        "created_at": now.isoformat(),
+        "version": now.strftime("%Y%m%d%H%M%S"),
         "model": "Fairlearn_DemographicParity_RF",
         "fairness_strategy": "max_fairness",
-        "threshold": 0.5,
+        "threshold": THRESHOLD,
         "categorical_cols": cat_cols,
-        "numeric_cols": num_cols
+        "numeric_cols": num_cols,
+        "metrics": metrics,
     }
     with open(PRODUCTION_META_PATH, "w") as f:
         json.dump(meta, f, indent=2)
-    print("Done. Model is now 100% fair (DI >= 0.80).")
+    verdict = "meets" if metrics["income_di_ratio"] >= 0.80 else "DOES NOT meet"
+    print(f"Done. Income DI ratio {metrics['income_di_ratio']:.3f} {verdict} the 80% rule.")
 
 if __name__ == "__main__":
     main()

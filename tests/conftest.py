@@ -4,6 +4,9 @@ Pytest Configuration and Shared Fixtures
 import pytest
 import sys
 import os
+import secrets
+import shutil
+import tempfile
 from pathlib import Path
 
 # Add project root and backend to path
@@ -11,19 +14,24 @@ _ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(_ROOT))
 sys.path.insert(0, str(_ROOT / "backend"))
 
+# The app is configured at import time, so the isolated test settings must be in
+# place before importing it. Otherwise tests write to the development database.
+_TEST_DIR = tempfile.mkdtemp(prefix="finwise-tests-")
+os.environ["DATABASE_URL"] = "sqlite:///" + (Path(_TEST_DIR) / "test.db").as_posix()
+os.environ["JWT_SECRET_KEY"] = secrets.token_hex(32)
+os.environ["SECRET_KEY"] = secrets.token_hex(32)
+os.environ["AI_ASSISTANT_PROVIDER"] = ""  # skip NLP auto-training on startup
+os.environ["FRAUD_DEMO_INCOME_CHECK"] = "false"
+
 from app_v2_secure import app as flask_app, db, limiter, _auth_failures
 from models import User, Application, ManualOverride, AuditLog
 from werkzeug.security import generate_password_hash
-import tempfile
 
 
 @pytest.fixture(scope='session')
 def app():
     """Create application for testing"""
-    # Use in-memory SQLite for tests
     flask_app.config['TESTING'] = True
-    flask_app.config['SQLALCHEMY_DATABASE_URI'] = 'sqlite:///:memory:'
-    flask_app.config['JWT_SECRET_KEY'] = 'test-secret-key'
     flask_app.config['WTF_CSRF_ENABLED'] = False
     flask_app.config['RATELIMIT_ENABLED'] = False
     limiter.enabled = False
@@ -31,6 +39,7 @@ def app():
     
     # Create tables
     with flask_app.app_context():
+        assert _TEST_DIR in str(Path(db.engine.url.database)), "tests must not use a real database"
         db.create_all()
         
         # Create test user
@@ -61,6 +70,8 @@ def app():
     # Cleanup
     with flask_app.app_context():
         db.session.remove()
+        db.engine.dispose()
+    shutil.rmtree(_TEST_DIR, ignore_errors=True)
 
 
 
@@ -135,9 +146,9 @@ def high_risk_application_data():
         'person_age': 22,
         'person_income': 25000.0,
         'person_emp_length': 1,
-        'loan_amnt': 35000.0,
+        'loan_amnt': 20000.0,
         'loan_int_rate': 15.5,
-        'loan_percent_income': 0.65,
+        'loan_percent_income': 0.8,
         'cb_person_cred_hist_length': 2,
         'person_home_ownership': 'RENT',
         'loan_intent': 'DEBTCONSOLIDATION',

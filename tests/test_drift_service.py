@@ -42,6 +42,5 @@ class TestDriftService:
             assert "overall_status" in result
             assert "overall_psi" in result
             assert "features" in result
-            assert result["overall_status"] in ["STABLE", "MODERATE_DRIFT", "CRITICAL_DRIFT"]
-            assert len(result["features"]) > 0
+            assert result["overall_status"] in ["STABLE", "MODERATE_DRIFT", "CRITICAL_DRIFT", "INSUFFICIENT_DATA"]
             assert "threshold_benchmarks" in result

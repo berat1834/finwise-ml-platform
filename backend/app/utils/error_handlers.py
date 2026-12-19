@@ -1,5 +1,9 @@
-import traceback
+import logging
+
 from flask import jsonify
+from werkzeug.exceptions import HTTPException
+
+logger = logging.getLogger(__name__)
 
 class APIError(Exception):
     def __init__(self, message, status_code=400, payload=None):
@@ -41,12 +45,14 @@ def register_error_handlers(app):
     def ratelimit_handler(e):
         return jsonify(error="Rate limit exceeded", description=str(e.description)), 429
 
-    @app.errorhandler(500)
-    def internal_error(error):
-        print("Internal Server Error:", traceback.format_exc())
-        return jsonify({"error": "Internal Server Error", "message": "An unexpected error occurred."}), 500
+    @app.errorhandler(HTTPException)
+    def http_error(error):
+        if error.code is None or error.code < 400:
+            return error  # redirects
+        return jsonify({"error": error.name, "message": error.description}), error.code
 
     @app.errorhandler(Exception)
-    def unhandled_exception(e):
-        print("Unhandled Exception:", traceback.format_exc())
-        return jsonify({"error": "Internal Server Error", "message": str(e)}), 500
+    def unhandled_exception(error):
+        # Details go to the log only; exception text may contain SQL or file paths.
+        logger.exception("Unhandled exception")
+        return jsonify({"error": "Internal Server Error", "message": "An unexpected error occurred."}), 500

@@ -1,3 +1,4 @@
+import os
 import random
 
 class FraudService:
@@ -25,7 +26,7 @@ class FraudService:
             return {
                 "is_fraud": True,
                 "score": 100,
-                "reasons": ["Veri formatı manipülasyonu tespit edildi."]
+                "reasons": ["Girilen bilgiler okunamadı."]
             }
 
         # Rule 1: Age vs Employment Length Anomaly
@@ -33,7 +34,7 @@ class FraudService:
         if person_age - person_emp_length < 18:
             is_fraud = True
             fraud_score += 80
-            reasons.append(f"İstihdam Anomalisi: {person_age} yaşındaki birinin {person_emp_length} yıl çalışma geçmişi olamaz.")
+            reasons.append(f"{person_age} yaşındaki birinin {person_emp_length} yıl çalışmış olması mümkün görünmüyor.")
 
         # Rule 2: Extreme Loan Percent Income without property
         # Trying to borrow > 80% of income while renting
@@ -41,21 +42,17 @@ class FraudService:
         if loan_percent_income > 0.8 and home_ownership == "RENT":
             is_fraud = True
             fraud_score += 60
-            reasons.append("Riskli Borçlanma Anomalisi: Yüksek kira gideri riski varken aşırı oranda borçlanma talebi.")
+            reasons.append("Kirada oturan biri için istenen kredi, gelire göre çok yüksek.")
 
-        # Rule 3: Official Data Mock (Simulating Open Banking check)
-        # We probabilistically simulate that 15% of users exaggerated their income >30%
-        # Skip this random mock during automated testing to avoid nondeterministic test failures
-        import os
-        if not (os.getenv("PYTEST_CURRENT_TEST") or os.getenv("TESTING")):
-            random.seed(person_age + int(person_income))
-            mock_api_check = random.random()
-            
-            if mock_api_check < 0.15: # 15% chance to hit the mock mismatch rule
-                official_income = person_income * 0.6  # System finds out they only make 60% of what they claimed
+        # Rule 3 (demo only): simulated Open Banking income mismatch.
+        # The result is random, not evidence, so it must never run unless explicitly enabled.
+        if os.getenv("FRAUD_DEMO_INCOME_CHECK", "false").strip().lower() == "true":
+            rng = random.Random(person_age + int(person_income))
+            if rng.random() < 0.15:
+                official_income = person_income * 0.6
                 is_fraud = True
                 fraud_score += 90
-                reasons.append(f"Açık Bankacılık Uyuşmazlığı: Beyan edilen gelir ({person_income} TL) ile SGK/Banka kayıtları ({official_income} TL) uyuşmuyor.")
+                reasons.append(f"[DEMO] Açık Bankacılık Uyuşmazlığı: Beyan edilen gelir ({person_income} TL) ile simüle edilen kayıt ({official_income} TL) uyuşmuyor.")
 
         # Cap score at 100
         fraud_score = min(fraud_score, 100)

@@ -4,9 +4,13 @@
 ADIM 2: Fairness Analysis Entegrasyonu
 Demografik ayrımcılık analizi için API endpoint ekler
 """
+import os
 import sys
 from pathlib import Path
-sys.path.insert(0, str(Path(__file__).parent))
+
+_BACKEND_DIR = Path(__file__).resolve().parent.parent / "backend"
+sys.path.insert(0, str(_BACKEND_DIR))
+os.chdir(_BACKEND_DIR)  # model, dataset and report paths are relative to backend/
 
 from fairness_analysis import FairnessAnalyzer
 import pandas as pd
@@ -28,7 +32,7 @@ def run_fairness_check():
         print(f"✓ Data loaded: {len(X)} samples")
         
         # Get predictions
-        y_pred = analyzer.model.predict(X)
+        _, y_pred = analyzer.predict_approvals(X)
         print(f"✓ Predictions made")
         
         # Create protected groups
@@ -55,14 +59,14 @@ def run_fairness_check():
                 print(f"  ⚠ WARNING: Possible disparate impact detected!")
         
         # Analyze demographic parity
-        demo_parity = analyzer.analyze_demographic_parity(y, y_pred, protected)
+        demo_parity = analyzer.analyze_demographic_parity(1 - y.to_numpy(), y_pred, protected)
         print(f"\n📈 DEMOGRAPHIC PARITY ANALYSIS:")
         print("-" * 70)
         for group_name, results in demo_parity.items():
             print(f"\n{group_name.upper()}")
-            print(f"  Demographic Parity Difference: {results.get('parity_difference', 'N/A')}")
-            print(f"  Demographic Parity Ratio: {results.get('parity_ratio', 'N/A')}")
-            print(f"  Risk Assessment: {results.get('risk_assessment', 'N/A')}")
+            print(f"  Demographic Parity Difference: {results.get('demographic_parity_difference', 'N/A')}")
+            print(f"  Demographic Parity Ratio: {results.get('demographic_parity_ratio', 'N/A')}")
+            print(f"  Compliant: {results.get('compliant', 'N/A')}")
         
         # Overall status
         print(f"\n" + "="*70)

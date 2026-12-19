@@ -18,5 +18,16 @@
     "cb_person_cred_hist_length",
     "income_to_loan_ratio",
     "emp_stability"
-  ]
+  ],
+  "version": "20260805084902",
+  "metrics": {
+    "accuracy": 0.8383,
+    "roc_auc": 0.7538,
+    "reject_precision": 0.6395,
+    "reject_recall": 0.5949,
+    "approval_rate": 0.7969,
+    "income_di_ratio": 0.8496,
+    "home_ownership_di_ratio": 0.7488,
+    "test_size": 6514
+  }
 }

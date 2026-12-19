@@ -13,7 +13,7 @@ base_url = "http://localhost:8000"
 login_res = requests.post(f"{base_url}/auth/login", json={
     "username": "admin",
     "password": "admin"
-})
+}, timeout=10)
 print("Login Response:", login_res.text)
 
 payload = {

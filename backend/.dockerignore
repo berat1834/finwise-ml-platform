@@ -1,0 +1,15 @@
+# Secrets and local data must never enter the image
+.env
+.env.*
+!.env.example
+*.db
+*.sqlite*
+instance/
+logs/
+
+__pycache__/
+*.pyc
+.pytest_cache/
+archive/
+experiments/
+customer_models/

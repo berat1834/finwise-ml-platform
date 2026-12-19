@@ -1,0 +1,416 @@
+{
+ "generated_at": "2026-12-19T16:36:10.525580+00:00",
+ "model_version": "20260805084902",
+ "dataset": {
+  "rows": 32581,
+  "columns": 12,
+  "default_rate": 0.2182,
+  "missing": {
+   "person_emp_length": 895,
+   "loan_int_rate": 3116
+  },
+  "duplicates": 165
+ },
+ "preparation": {
+  "outliers_removed": 15,
+  "rows_after_cleaning": 32566,
+  "dropped_columns": [
+   "loan_grade",
+   "loan_int_rate"
+  ],
+  "derived_columns": [
+   "age_group",
+   "income_to_loan_ratio",
+   "emp_stability"
+  ],
+  "train": 20841,
+  "validation": 5211,
+  "test": 6514
+ },
+ "patterns": {
+  "loan_ratio": [
+   {
+    "group": "%0-10",
+    "default_rate": 0.1174,
+    "count": 10472
+   },
+   {
+    "group": "%10-20",
+    "default_rate": 0.1511,
+    "count": 12066
+   },
+   {
+    "group": "%20-30",
+    "default_rate": 0.2195,
+    "count": 6195
+   },
+   {
+    "group": "%30-40",
+    "default_rate": 0.6872,
+    "count": 2714
+   },
+   {
+    "group": "%40 üstü",
+    "default_rate": 0.7417,
+    "count": 1119
+   }
+  ],
+  "income": [
+   {
+    "group": "En düşük",
+    "default_rate": 0.4363,
+    "count": 6514
+   },
+   {
+    "group": "Düşük",
+    "default_rate": 0.2277,
+    "count": 6513
+   },
+   {
+    "group": "Orta",
+    "default_rate": 0.1901,
+    "count": 6513
+   },
+   {
+    "group": "Yüksek",
+    "default_rate": 0.1451,
+    "count": 6513
+   },
+   {
+    "group": "En yüksek",
+    "default_rate": 0.092,
+    "count": 6513
+   }
+  ],
+  "home": [
+   {
+    "group": "MORTGAGE",
+    "default_rate": 0.1258,
+    "count": 13436
+   },
+   {
+    "group": "OTHER",
+    "default_rate": 0.3084,
+    "count": 107
+   },
+   {
+    "group": "OWN",
+    "default_rate": 0.0747,
+    "count": 2583
+   },
+   {
+    "group": "RENT",
+    "default_rate": 0.3158,
+    "count": 16440
+   }
+  ],
+  "intent": [
+   {
+    "group": "DEBTCONSOLIDATION",
+    "default_rate": 0.2859,
+    "count": 5211
+   },
+   {
+    "group": "MEDICAL",
+    "default_rate": 0.2671,
+    "count": 6069
+   },
+   {
+    "group": "HOMEIMPROVEMENT",
+    "default_rate": 0.261,
+    "count": 3605
+   },
+   {
+    "group": "PERSONAL",
+    "default_rate": 0.1988,
+    "count": 5518
+   },
+   {
+    "group": "EDUCATION",
+    "default_rate": 0.1722,
+    "count": 6450
+   },
+   {
+    "group": "VENTURE",
+    "default_rate": 0.1483,
+    "count": 5713
+   }
+  ],
+  "past_default": [
+   {
+    "group": "N",
+    "default_rate": 0.184,
+    "count": 26823
+   },
+   {
+    "group": "Y",
+    "default_rate": 0.378,
+    "count": 5743
+   }
+  ]
+ },
+ "rules": [
+  {
+   "conditions": [
+    "kredi/gelir oranı %31 üstünde",
+    "kirada oturuyor"
+   ],
+   "default_rate": 1.0,
+   "count": 2344
+  },
+  {
+   "conditions": [
+    "kredi/gelir oranı en fazla %31",
+    "yıllık gelir en fazla 19.996 $"
+   ],
+   "default_rate": 0.731,
+   "count": 736
+  },
+  {
+   "conditions": [
+    "kredi/gelir oranı %31 üstünde",
+    "kirada oturmuyor",
+    "yıllık gelir en fazla 35.046 $"
+   ],
+   "default_rate": 0.3234,
+   "count": 501
+  },
+  {
+   "conditions": [
+    "kredi/gelir oranı en fazla %31",
+    "yıllık gelir 19.996 $ üstünde",
+    "ödenmemiş borç kaydı var"
+   ],
+   "default_rate": 0.3044,
+   "count": 4833
+  },
+  {
+   "conditions": [
+    "kredi/gelir oranı %31 üstünde",
+    "kirada oturmuyor",
+    "yıllık gelir 35.046 $ üstünde"
+   ],
+   "default_rate": 0.1913,
+   "count": 988
+  },
+  {
+   "conditions": [
+    "kredi/gelir oranı en fazla %31",
+    "yıllık gelir 19.996 $ üstünde",
+    "ödenmemiş borç kaydı yok"
+   ],
+   "default_rate": 0.1037,
+   "count": 23164
+  }
+ ],
+ "segments": {
+  "k": 5,
+  "silhouette": 0.235,
+  "items": [
+   {
+    "count": 6788,
+    "age": 25,
+    "income": 32000,
+    "employment": 3.3,
+    "amount": 9000,
+    "ratio": 0.281,
+    "default_rate": 0.4395
+   },
+   {
+    "count": 5446,
+    "age": 27,
+    "income": 80000,
+    "employment": 4.9,
+    "amount": 20000,
+    "ratio": 0.248,
+    "default_rate": 0.2701
+   },
+   {
+    "count": 3282,
+    "age": 40,
+    "income": 54000,
+    "employment": 3.3,
+    "amount": 7500,
+    "ratio": 0.146,
+    "default_rate": 0.1697
+   },
+   {
+    "count": 13141,
+    "age": 25,
+    "income": 58000,
+    "employment": 3.6,
+    "amount": 5600,
+    "ratio": 0.101,
+    "default_rate": 0.1253
+   },
+   {
+    "count": 3909,
+    "age": 31,
+    "income": 75000,
+    "employment": 12.1,
+    "amount": 8800,
+    "ratio": 0.122,
+    "default_rate": 0.1149
+   }
+  ]
+ },
+ "comparison": [
+  {
+   "name": "Lojistik Regresyon",
+   "in_use": false,
+   "accuracy": 0.8354,
+   "precision": 0.7226,
+   "recall": 0.3994,
+   "f1": 0.5145,
+   "roc_auc": 0.7968
+  },
+  {
+   "name": "Karar Ağacı",
+   "in_use": false,
+   "accuracy": 0.8744,
+   "precision": 0.9887,
+   "recall": 0.4297,
+   "f1": 0.599,
+   "roc_auc": 0.8225
+  },
+  {
+   "name": "Random Forest",
+   "in_use": false,
+   "accuracy": 0.8803,
+   "precision": 0.8794,
+   "recall": 0.5232,
+   "f1": 0.6561,
+   "roc_auc": 0.872
+  },
+  {
+   "name": "XGBoost",
+   "in_use": false,
+   "accuracy": 0.8924,
+   "precision": 0.8966,
+   "recall": 0.5731,
+   "f1": 0.6993,
+   "roc_auc": 0.9091
+  },
+  {
+   "name": "Adil Random Forest (Fairlearn)",
+   "in_use": true,
+   "accuracy": 0.8383,
+   "precision": 0.6395,
+   "recall": 0.5949,
+   "f1": 0.6164,
+   "roc_auc": 0.7538
+  }
+ ],
+ "evaluation": {
+  "confusion": {
+   "tn": 4615,
+   "fp": 477,
+   "fn": 576,
+   "tp": 846
+  },
+  "roc": [
+   {
+    "fpr": 0.0,
+    "tpr": 0.0
+   },
+   {
+    "fpr": 0.0353,
+    "tpr": 0.2525
+   },
+   {
+    "fpr": 0.0357,
+    "tpr": 0.2539
+   },
+   {
+    "fpr": 0.0361,
+    "tpr": 0.256
+   },
+   {
+    "fpr": 0.0375,
+    "tpr": 0.5295
+   },
+   {
+    "fpr": 0.0652,
+    "tpr": 0.557
+   },
+   {
+    "fpr": 0.0683,
+    "tpr": 0.5612
+   },
+   {
+    "fpr": 0.0788,
+    "tpr": 0.5774
+   },
+   {
+    "fpr": 0.0937,
+    "tpr": 0.5949
+   },
+   {
+    "fpr": 0.107,
+    "tpr": 0.6034
+   },
+   {
+    "fpr": 0.1133,
+    "tpr": 0.6245
+   },
+   {
+    "fpr": 0.1137,
+    "tpr": 0.6266
+   },
+   {
+    "fpr": 0.1139,
+    "tpr": 0.6357
+   },
+   {
+    "fpr": 0.1516,
+    "tpr": 0.6674
+   },
+   {
+    "fpr": 0.4222,
+    "tpr": 0.7278
+   },
+   {
+    "fpr": 0.632,
+    "tpr": 0.8003
+   },
+   {
+    "fpr": 1.0,
+    "tpr": 1.0
+   }
+  ],
+  "importance": [
+   {
+    "feature": "loan_amnt",
+    "importance": 0.0941
+   },
+   {
+    "feature": "person_income",
+    "importance": 0.0896
+   },
+   {
+    "feature": "person_home_ownership",
+    "importance": 0.0532
+   },
+   {
+    "feature": "loan_intent",
+    "importance": 0.0399
+   },
+   {
+    "feature": "cb_person_default_on_file",
+    "importance": 0.0258
+   },
+   {
+    "feature": "person_age",
+    "importance": 0.0089
+   },
+   {
+    "feature": "person_emp_length",
+    "importance": 0.0017
+   },
+   {
+    "feature": "cb_person_cred_hist_length",
+    "importance": 0.0
+   }
+  ]
+ }
+}
