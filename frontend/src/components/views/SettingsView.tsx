@@ -15,7 +15,6 @@ import {
   Save, 
   LogOut, 
   Clock, 
-  Server, 
   Moon, 
   Sun 
 } from "lucide-react";
@@ -146,11 +145,11 @@ export default function SettingsView() {
   const getRoleBadge = (roleName?: string) => {
     switch (roleName?.toLowerCase()) {
       case "admin":
-        return { label: "Sistem Yöneticisi (Admin)", color: "bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-300" };
+        return { label: "Yönetici", color: "bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-300" };
       case "manager":
-        return { label: "Kredi Yöneticisi (Manager)", color: "bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300" };
+        return { label: "Kredi yöneticisi", color: "bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300" };
       default:
-        return { label: "Risk Analisti (Analyst)", color: "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300" };
+        return { label: "Uzman", color: "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300" };
     }
   };
 
@@ -162,10 +161,10 @@ export default function SettingsView() {
       <div className="bg-white dark:bg-dark-800 p-6 rounded-2xl border border-slate-200 dark:border-dark-700 shadow-sm flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
           <h2 className="text-2xl font-bold text-slate-800 dark:text-white flex items-center gap-2">
-            <Settings className="text-brand-500" /> Kullanıcı & Sistem Ayarları
+            <Settings className="text-brand-500" /> Ayarlar
           </h2>
           <p className="text-slate-500 dark:text-slate-400 mt-1 text-sm">
-            Profil bilgilerinizi yönetin, şifrenizi güncelleyin ve sistem tercihlerini özelleştirin.
+            E-posta adresinizi, şifrenizi ve ekran temasını buradan değiştirin.
           </p>
         </div>
         <button
@@ -285,10 +284,10 @@ export default function SettingsView() {
             <form onSubmit={handleChangePassword} className="space-y-4">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  <label htmlFor="old-password" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                     Mevcut Şifre
                   </label>
-                  <input
+                  <input id="old-password"
                     type="password"
                     value={oldPassword}
                     onChange={(e) => setOldPassword(e.target.value)}
@@ -299,10 +298,10 @@ export default function SettingsView() {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  <label htmlFor="new-password" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                     Yeni Şifre
                   </label>
-                  <input
+                  <input id="new-password"
                     type="password"
                     value={newPassword}
                     onChange={(e) => setNewPassword(e.target.value)}
@@ -332,10 +331,10 @@ export default function SettingsView() {
               )}
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                <label htmlFor="confirm-password" className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                   Yeni Şifre (Tekrar)
                 </label>
-                <input
+                <input id="confirm-password"
                   type="password"
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
@@ -364,7 +363,7 @@ export default function SettingsView() {
           {/* Sistem & Görünüm Tercihleri */}
           <div className="bg-white dark:bg-dark-800 p-6 rounded-2xl border border-slate-200 dark:border-dark-700 shadow-sm space-y-4">
             <h3 className="text-lg font-bold text-slate-800 dark:text-white border-b border-slate-100 dark:border-dark-700 pb-3">
-              Sistem & Güvenlik Tercihleri
+              Görünüm ve güvenlik
             </h3>
 
             {/* Tema Tercihi */}
@@ -403,28 +402,12 @@ export default function SettingsView() {
                   <ShieldCheck size={20} />
                 </div>
                 <div>
-                  <p className="font-semibold text-slate-800 dark:text-white text-sm">Oturum Koruması (Auto-Logout)</p>
-                  <p className="text-xs text-slate-500">5 dakika hareketsizlik halinde oturum otomatik sonlandırılır.</p>
+                  <p className="font-semibold text-slate-800 dark:text-white text-sm">Otomatik çıkış</p>
+                  <p className="text-xs text-slate-500">Güvenliğiniz için 5 dakika işlem yapılmazsa oturum kapanır.</p>
                 </div>
               </div>
               <span className="px-3 py-1 bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400 text-xs font-bold rounded-full">
                 Aktif
-              </span>
-            </div>
-
-            {/* API Backend Durumu */}
-            <div className="flex items-center justify-between p-4 bg-slate-50 dark:bg-dark-900 rounded-xl">
-              <div className="flex items-center gap-3">
-                <div className="p-2.5 bg-white dark:bg-dark-800 rounded-xl text-blue-500 shadow-sm">
-                  <Server size={20} />
-                </div>
-                <div>
-                  <p className="font-semibold text-slate-800 dark:text-white text-sm">Model API Sunucusu</p>
-                  <p className="text-xs text-slate-500">Port 5001 • Flask Waitress WSGI • v2.6</p>
-                </div>
-              </div>
-              <span className="px-2.5 py-1 bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 font-mono text-xs rounded-lg font-bold">
-                Online
               </span>
             </div>
 

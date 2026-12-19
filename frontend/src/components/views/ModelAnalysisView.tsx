@@ -14,21 +14,8 @@ import {
   Sparkles
 } from "lucide-react";
 import { getModelDrift, recalculateModelDrift } from "@/lib/api";
+import { featureLabel, valueLabel } from "@/lib/labels";
 import { DriftAnalysisResponse } from "@/types";
-
-const FEATURE_NAMES_TR: Record<string, string> = {
-  person_age: "Yaş (person_age)",
-  person_income: "Yıllık Gelir (person_income)",
-  person_emp_length: "İstihdam Süresi (person_emp_length)",
-  loan_amnt: "Kredi Tutarı (loan_amnt)",
-  loan_int_rate: "Faiz Oranı (loan_int_rate)",
-  loan_percent_income: "Borç / Gelir Oranı (loan_percent_income)",
-  cb_person_cred_hist_length: "Kredi Geçmişi (cb_person_cred_hist_length)",
-  person_home_ownership: "Konut Durumu (person_home_ownership)",
-  loan_intent: "Kredi Amacı (loan_intent)",
-  loan_grade: "Kredi Derecesi (loan_grade)",
-  cb_person_default_on_file: "Geçmiş Temerrüt (cb_person_default_on_file)",
-};
 
 export default function ModelAnalysisView() {
   const [driftData, setDriftData] = useState<DriftAnalysisResponse | null>(null);
@@ -36,6 +23,7 @@ export default function ModelAnalysisView() {
   const [recalculating, setRecalculating] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [showDetails, setShowDetails] = useState(false);
 
   useEffect(() => {
     let ignore = false;
@@ -46,7 +34,7 @@ export default function ModelAnalysisView() {
         if (!ignore) setDriftData(data);
       } catch (err: unknown) {
         if (!ignore) {
-          const message = err instanceof Error ? err.message : "Model drift analizi yüklenirken hata oluştu.";
+          const message = err instanceof Error ? err.message : "Bilgiler yüklenemedi.";
           setError(message);
         }
       } finally {
@@ -66,7 +54,7 @@ export default function ModelAnalysisView() {
       setSuccessMessage(null);
       const res = await recalculateModelDrift();
       setDriftData(res.data);
-      setSuccessMessage("Popülasyon kayması (PSI) analizi güncel canlı başvurular üzerinden başarıyla yeniden hesaplandı!");
+      setSuccessMessage("Güncel başvurularla yeniden hesaplandı.");
       setTimeout(() => setSuccessMessage(null), 5000);
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : "Yeniden hesaplama başarısız oldu.";
@@ -80,23 +68,25 @@ export default function ModelAnalysisView() {
     if (status === "CRITICAL" || psi >= 0.25) {
       return (
         <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-rose-100 text-rose-800 dark:bg-rose-900/30 dark:text-rose-400">
-          <AlertTriangle size={12} /> Kritik Sapma ({psi.toFixed(3)})
+          <AlertTriangle size={12} /> Sorunlu
         </span>
       );
     }
     if (status === "WARNING" || psi >= 0.10) {
       return (
         <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-400">
-          <TrendingUp size={12} /> Dikkat ({psi.toFixed(3)})
+          <TrendingUp size={12} /> Dikkat
         </span>
       );
     }
     return (
       <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-400">
-        <CheckCircle2 size={12} /> Stabil ({psi.toFixed(3)})
+        <CheckCircle2 size={12} /> İyi
       </span>
     );
   };
+
+  const hasEnoughData = driftData !== null && driftData.overall_status !== "INSUFFICIENT_DATA";
 
   return (
     <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-300">
@@ -109,10 +99,10 @@ export default function ModelAnalysisView() {
             </div>
             <div>
               <h2 className="text-2xl font-black text-slate-800 dark:text-white tracking-tight">
-                Model Drift & Popülasyon Kayması (PSI) İzleme
+                Model Sağlığı
               </h2>
               <p className="text-sm text-slate-500 dark:text-slate-400">
-                Canlı ortamdaki kredi başvurularının eğitim veri seti dağılımına göre sapma analizi (Population Stability Index).
+                Model geçmiş kredilerden öğrendi. Yeni başvurular o kredilere benzemiyorsa tahminler zayıflar; bu ekran aradaki farkı ölçer.
               </p>
             </div>
           </div>
@@ -124,7 +114,7 @@ export default function ModelAnalysisView() {
           className="flex items-center justify-center gap-2 px-5 py-2.5 bg-brand-600 hover:bg-brand-700 disabled:opacity-50 text-white font-semibold text-sm rounded-xl transition-all shadow-sm active:scale-95"
         >
           <RefreshCw size={16} className={recalculating ? "animate-spin" : ""} />
-          {recalculating ? "Hesaplanıyor..." : "Şimdi Yeniden Hesapla"}
+          {recalculating ? "Hesaplanıyor..." : "Yeniden Hesapla"}
         </button>
       </div>
 
@@ -145,7 +135,7 @@ export default function ModelAnalysisView() {
       {loading ? (
         <div className="p-16 text-center bg-white dark:bg-dark-800 rounded-2xl border border-slate-200 dark:border-dark-700 shadow-sm">
           <RefreshCw className="animate-spin mx-auto text-brand-500 mb-4" size={32} />
-          <p className="text-slate-600 dark:text-slate-300 font-medium">Popülasyon dağılımları ve PSI testleri hesaplanıyor...</p>
+          <p className="text-slate-600 dark:text-slate-300 font-medium">Başvurular karşılaştırılıyor...</p>
         </div>
       ) : driftData ? (
         <>
@@ -154,19 +144,20 @@ export default function ModelAnalysisView() {
             <div className="p-4 bg-sky-50 dark:bg-sky-950/30 border border-sky-200 dark:border-sky-800 rounded-xl text-sky-800 dark:text-sky-300 text-sm flex items-start gap-3">
               <Info size={18} className="shrink-0 mt-0.5 text-sky-500" />
               <div>
-                <span className="font-semibold">İstatistiki Güvenilirlik Notu: </span>
+                <span className="font-semibold">Henüz yeterli veri yok: </span>
                 {driftData.sample_warning_message}
               </div>
             </div>
           )}
 
           {/* Executive Metric Cards */}
+          {(hasEnoughData || showDetails) && (
           <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
 
             <div className="bg-white dark:bg-dark-800 p-5 rounded-2xl border border-slate-200 dark:border-dark-700 shadow-sm">
               <div className="flex items-center justify-between mb-2">
                 <span className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                  Genel Popülasyon PSI
+                  Ortalama fark
                 </span>
                 <Activity size={18} className="text-brand-500" />
               </div>
@@ -182,37 +173,37 @@ export default function ModelAnalysisView() {
                 />
               </div>
               <div className="text-xs text-slate-500">
-                {driftData.overall_psi < 0.10 ? "Normal sınır (< 0.10)" : "İzleme tavsiye edilir"}
+                {driftData.overall_psi < 0.10 ? "Normal: 0,10'un altında" : "Yakından izlenmeli"}
               </div>
             </div>
 
             <div className="bg-white dark:bg-dark-800 p-5 rounded-2xl border border-slate-200 dark:border-dark-700 shadow-sm">
               <div className="flex items-center justify-between mb-2">
                 <span className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                  Model Kararlılık Durumu
+                  Durum
                 </span>
                 <ShieldCheck size={18} className="text-emerald-500" />
               </div>
               <div className="text-2xl font-black mb-2">
                 {driftData.overall_status === "STABLE" && (
-                  <span className="text-emerald-600 dark:text-emerald-400">STABİL</span>
+                  <span className="text-emerald-600 dark:text-emerald-400">İYİ</span>
                 )}
                 {driftData.overall_status === "MODERATE_DRIFT" && (
-                  <span className="text-amber-600 dark:text-amber-400">ORTA KAYMA</span>
+                  <span className="text-amber-600 dark:text-amber-400">DİKKAT</span>
                 )}
                 {driftData.overall_status === "CRITICAL_DRIFT" && (
-                  <span className="text-rose-600 dark:text-rose-400">KRİTİK KAYMA</span>
+                  <span className="text-rose-600 dark:text-rose-400">SORUNLU</span>
                 )}
               </div>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Maksimum özellik sapması: <strong>{driftData.max_feature_psi.toFixed(3)}</strong>
+                En büyük fark: <strong>{driftData.max_feature_psi.toFixed(3)}</strong>
               </p>
             </div>
 
             <div className="bg-white dark:bg-dark-800 p-5 rounded-2xl border border-slate-200 dark:border-dark-700 shadow-sm">
               <div className="flex items-center justify-between mb-2">
                 <span className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                  Sapma Gösteren Alanlar
+                  Farklılaşan bilgiler
                 </span>
                 <AlertTriangle size={18} className="text-amber-500" />
               </div>
@@ -220,14 +211,14 @@ export default function ModelAnalysisView() {
                 {driftData.drifted_features_count} / {driftData.total_evaluated_features}
               </div>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                {driftData.drifted_features_count === 0 ? "Hiçbir özellikte sapma yok" : "Sapma tespit edilen değişkenler"}
+                {driftData.drifted_features_count === 0 ? "Hepsi benzer" : "Geçmiş verilerden farklı olanlar"}
               </p>
             </div>
 
             <div className="bg-white dark:bg-dark-800 p-5 rounded-2xl border border-slate-200 dark:border-dark-700 shadow-sm">
               <div className="flex items-center justify-between mb-2">
                 <span className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                  İnceleme Penceresi
+                  İncelenen başvuru
                 </span>
                 <Sliders size={18} className="text-indigo-500" />
               </div>
@@ -235,16 +226,17 @@ export default function ModelAnalysisView() {
                 {driftData.evaluation_window_size}
               </div>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Canlı DB Başvuru: <strong>{driftData.total_live_applications_in_db}</strong>
+                En güncel başvurular
               </p>
             </div>
           </div>
+          )}
 
           {/* Diagnostic Summary & Actionable Recommendations */}
           <div className="bg-brand-50/60 dark:bg-brand-950/20 p-6 rounded-2xl border border-brand-200/60 dark:border-brand-900/40 shadow-sm">
             <h3 className="font-bold text-brand-900 dark:text-brand-200 mb-2 flex items-center gap-2">
               <Sparkles size={18} className="text-brand-600 dark:text-brand-400" />
-              FinWise Drift Analiz Özeti & Önerilen Aksiyonlar
+              Bu ne anlama geliyor?
             </h3>
             <p className="text-sm text-brand-800 dark:text-brand-300 mb-3">
               {driftData.summary_message}
@@ -256,26 +248,33 @@ export default function ModelAnalysisView() {
             </ul>
           </div>
 
+          {!hasEnoughData && driftData.evaluation_window_size > 0 && (
+            <button onClick={() => setShowDetails(!showDetails)} aria-expanded={showDetails} className="px-4 py-2 rounded-xl border border-slate-300 dark:border-dark-600 text-sm font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-dark-700">
+              {showDetails ? "Teknik ayrıntıları gizle" : "Teknik ayrıntıları yine de göster (PSI tablosu)"}
+            </button>
+          )}
+
           {/* Feature-Level Drift Table */}
+          {(hasEnoughData || showDetails) && (
           <div className="bg-white dark:bg-dark-800 rounded-2xl border border-slate-200 dark:border-dark-700 shadow-sm overflow-hidden">
             <div className="p-5 border-b border-slate-200 dark:border-dark-700 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div>
                 <h3 className="font-bold text-slate-800 dark:text-white text-base">
-                  Değişken Bazında Kararlılık Analizi (Feature PSI / CSI Breakdown)
+                  Bilgi bilgi karşılaştırma
                 </h3>
                 <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                  Eğitim referansı ile canlı müşteri profilleri arasındaki dağılım karşılaştırması
+                  Geçmiş krediler ile yeni başvurular arasındaki fark
                 </p>
               </div>
               <div className="flex items-center gap-2 text-xs">
                 <span className="flex items-center gap-1 text-slate-500">
-                  <span className="w-2.5 h-2.5 rounded-full bg-emerald-500"></span> &lt;0.10 Stabil
+                  <span className="w-2.5 h-2.5 rounded-full bg-emerald-500"></span> İyi (0,10 altı)
                 </span>
                 <span className="flex items-center gap-1 text-slate-500">
-                  <span className="w-2.5 h-2.5 rounded-full bg-amber-500"></span> 0.10-0.25 Orta
+                  <span className="w-2.5 h-2.5 rounded-full bg-amber-500"></span> Dikkat
                 </span>
                 <span className="flex items-center gap-1 text-slate-500">
-                  <span className="w-2.5 h-2.5 rounded-full bg-rose-500"></span> &gt;0.25 Kritik
+                  <span className="w-2.5 h-2.5 rounded-full bg-rose-500"></span> Sorunlu (0,25 üstü)
                 </span>
               </div>
             </div>
@@ -284,42 +283,36 @@ export default function ModelAnalysisView() {
               <table className="w-full text-left text-sm text-slate-600 dark:text-slate-300">
                 <thead className="bg-slate-50 dark:bg-dark-900 text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-dark-700">
                   <tr>
-                    <th className="px-5 py-3.5">Değişken Adı</th>
-                    <th className="px-5 py-3.5">Tür</th>
-                    <th className="px-5 py-3.5">PSI / CSI Skoru</th>
-                    <th className="px-5 py-3.5">Referans Değer</th>
-                    <th className="px-5 py-3.5">Canlı Değer</th>
+                    <th className="px-5 py-3.5">Bilgi</th>
+                    <th className="px-5 py-3.5">Fark puanı</th>
+                    <th className="px-5 py-3.5">Geçmiş krediler</th>
+                    <th className="px-5 py-3.5">Yeni başvurular</th>
                     <th className="px-5 py-3.5 text-right">Durum</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-dark-700">
                   {Object.entries(driftData.features).map(([key, metric]) => {
-                    const label = FEATURE_NAMES_TR[key] || key;
+                    const label = featureLabel(key);
                     return (
                       <tr key={key} className="hover:bg-slate-50/80 dark:hover:bg-dark-750 transition-colors">
                         <td className="px-5 py-3.5 font-semibold text-slate-800 dark:text-white">
                           {label}
-                        </td>
-                        <td className="px-5 py-3.5">
-                          <span className="text-xs px-2 py-0.5 rounded bg-slate-100 dark:bg-dark-700 text-slate-600 dark:text-slate-400 font-medium">
-                            {metric.type === "numeric" ? "Sayısal" : "Kategorik"}
-                          </span>
                         </td>
                         <td className="px-5 py-3.5 font-mono font-bold">
                           {metric.psi.toFixed(4)}
                         </td>
                         <td className="px-5 py-3.5 text-slate-500 text-xs">
                           {metric.type === "numeric" && metric.baseline_mean !== undefined
-                            ? `Ort: ${metric.baseline_mean.toLocaleString("tr-TR")}`
+                            ? `Ortalama: ${metric.baseline_mean.toLocaleString("tr-TR")}`
                             : metric.top_baseline_category
-                            ? `Mod: ${metric.top_baseline_category}`
+                            ? `En sık: ${valueLabel(metric.top_baseline_category)}`
                             : "-"}
                         </td>
                         <td className="px-5 py-3.5 text-slate-700 dark:text-slate-300 text-xs font-medium">
                           {metric.type === "numeric" && metric.current_mean !== undefined
-                            ? `Ort: ${metric.current_mean.toLocaleString("tr-TR")}`
+                            ? `Ortalama: ${metric.current_mean.toLocaleString("tr-TR")}`
                             : metric.top_current_category
-                            ? `Mod: ${metric.top_current_category}`
+                            ? `En sık: ${valueLabel(metric.top_current_category)}`
                             : "-"}
                         </td>
                         <td className="px-5 py-3.5 text-right">
@@ -332,19 +325,19 @@ export default function ModelAnalysisView() {
               </table>
             </div>
           </div>
+          )}
 
           {/* Regulatory & Methodology Information */}
+          {(hasEnoughData || showDetails) && (
           <div className="bg-slate-50 dark:bg-dark-900 p-5 rounded-2xl border border-slate-200 dark:border-dark-700 text-xs text-slate-500 dark:text-slate-400 flex items-start gap-3">
             <Info size={18} className="text-slate-400 mt-0.5 flex-shrink-0" />
             <div>
-              <p className="font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                Metodoloji & BDDK / Basel II Bankacılık Standartları
-              </p>
               <p>
-                Population Stability Index (PSI), kredi tahsis modellerinde girdi değişkenlerinin ve skor dağılımlarının zaman içerisindeki kaymasını ölçmek için uluslararası bankacılıkta zorunlu kabul edilen standart metriktir. PSI &lt; 0.10 popülasyonun stabil olduğunu, 0.10 - 0.25 arası hafif sapma olduğunu, 0.25 ve üzeri değerler ise modelin geçmiş risk profilini temsil etmekte yetersiz kaldığını ve acil yeniden eğitim (retraining) gerektiğini gösterir.
+                Fark puanı, bankacılıkta yaygın kullanılan PSI (Popülasyon Kararlılık Endeksi) ölçüsüdür. 0,10&apos;un altı normal, 0,25 ve üzeri modelin yeniden eğitilmesi gerektiğini gösterir.
               </p>
             </div>
           </div>
+          )}
         </>
       ) : null}
     </div>

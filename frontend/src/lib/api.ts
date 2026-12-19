@@ -4,7 +4,8 @@
  * Requires NEXT_PUBLIC_API_URL environment variable to be set.
  * Handles JWT authentication, 401 auto-logout, and structured error responses.
  */
-import { LoginResponse, RegisterRequest, RegisterResponse, DashboardStats, HistoryResponse } from "@/types";
+import { ApplicationFormData, CreditEvaluationResponse, CustomerRecord, FairnessReport, MiningReport, LoginResponse, RegisterRequest, RegisterResponse, DashboardStats, HistoryResponse } from "@/types";
+import { useAuthStore } from "@/lib/store";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL;
 
@@ -28,9 +29,9 @@ export class ApiError extends Error {
  * Helper to fetch data from the Flask API.
  * Automatically attaches JWT token and handles 401 (unauthorized) responses.
  */
-export async function fetchApi<T = any>(endpoint: string, options: RequestInit = {}): Promise<T> {
+export async function fetchApi<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
   if (!API_URL) {
-    throw new ApiError("API URL is not configured. Set NEXT_PUBLIC_API_URL.", 0);
+    throw new ApiError("Uygulama ayarları eksik (sunucu adresi tanımlı değil).", 0);
   }
 
   const url = `${API_URL}${endpoint}`;
@@ -57,18 +58,24 @@ export async function fetchApi<T = any>(endpoint: string, options: RequestInit =
       },
     });
   } catch {
-    throw new ApiError("Ağ hatası: Sunucuya bağlanılamadı.", 503);
+    throw new ApiError("Sunucuya bağlanılamadı. İnternet bağlantınızı kontrol edip tekrar deneyin.", 503);
   }
 
-  // Handle 401 Unauthorized — token expired or invalid
-  if (response.status === 401 && typeof window !== "undefined") {
-    localStorage.removeItem("auth_token");
-    // Removed window.location.reload() to let auth layer handle it
+  // 401 on an authenticated request: the session is no longer valid.
+  // A 401 from the login endpoint means wrong credentials and is handled below.
+  if (response.status === 401 && defaultHeaders["Authorization"] && endpoint !== "/auth/login") {
+    useAuthStore.getState().logout();
     throw new ApiError("Oturum süresi doldu. Lütfen tekrar giriş yapın.", 401);
   }
 
   if (!response.ok) {
-    let errorMsg = "API Error";
+    if (response.status === 429 && !endpoint.startsWith("/auth/")) {
+      throw new ApiError("Kısa sürede çok fazla işlem yapıldı. Lütfen biraz sonra tekrar deneyin.", 429);
+    }
+    if (response.status >= 500) {
+      throw new ApiError("Sunucuda bir sorun oluştu. Lütfen biraz sonra tekrar deneyin.", response.status);
+    }
+    let errorMsg = "İşlem tamamlanamadı. Lütfen tekrar deneyin.";
     try {
       const errData = await response.json();
       errorMsg = errData.error || errData.message || errorMsg;
@@ -91,42 +98,91 @@ export async function getHealth(): Promise<{ status: string; uptime_seconds: num
 /**
  * Get Applications History
  */
-export async function getApplicationsHistory(): Promise<HistoryResponse> {
-  return fetchApi<HistoryResponse>("/api/v2/applications/history");
+export async function getApplicationsHistory(limit = 20): Promise<HistoryResponse> {
+  return fetchApi<HistoryResponse>(`/api/v2/applications/history?limit=${limit}`);
 }
 
 /**
  * Evaluate Credit Risk (Example payload)
  */
-export async function evaluateCredit(data: any) {
-  return fetchApi('/degerlendir', {
+export async function evaluateCredit(data: ApplicationFormData & { loan_grade: string }) {
+  return fetchApi<CreditEvaluationResponse>('/degerlendir', {
     method: 'POST',
     body: JSON.stringify(data),
   });
 }
 
-export async function fetchCustomerData(tckn: string) {
-  return fetchApi(`/customer/${tckn}`, {
-    method: 'GET',
+/**
+ * Başvuru verisini modelde yeniden çalıştırıp onay ihtimalini değiştiren senaryoları getirir.
+ */
+export async function getImprovementOptions(formData: ApplicationFormData) {
+  return fetchApi<import("@/types").ImprovementOptionsResponse>("/api/v2/simulate/improvement-options", {
+    method: "POST",
+    body: JSON.stringify({ overrides: formData }),
   });
+}
+
+/** Asks about a stored decision; without an application id only general help is returned. */
+export async function askAssistant(question: string, applicationId?: number): Promise<{ answer: string }> {
+  return fetchApi<{ answer: string }>("/api/v2/ai-risk-assistant", {
+    method: "POST",
+    body: JSON.stringify({ question, application_id: applicationId }),
+  });
+}
+
+/** Simulated TCKN lookup: returns a held-out record of the dataset. */
+export async function fetchCustomerRecord(tckn: string): Promise<CustomerRecord> {
+  return fetchApi<CustomerRecord>(`/customer/${tckn}`);
+}
+
+export async function getMiningReport(): Promise<MiningReport> {
+  return fetchApi<MiningReport>("/api/v2/data-mining/report");
+}
+
+/** Downloads the PDF report of an application. */
+export async function downloadApplicationPdf(applicationId: number): Promise<void> {
+  const token = useAuthStore.getState().token;
+  const res = await fetch(`${API_URL}/api/v2/applications/${applicationId}/report/pdf`, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  });
+  if (res.status === 401) useAuthStore.getState().logout();
+  if (!res.ok) throw new ApiError("Rapor indirilemedi. Lütfen tekrar deneyin.", res.status);
+  const url = URL.createObjectURL(await res.blob());
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `FinWise_Kredi_Raporu_${applicationId}.pdf`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
 }
 
 export async function getDashboardStats(): Promise<DashboardStats> {
   return fetchApi<DashboardStats>("/api/dashboard-stats");
 }
 
-export async function getFairnessReport(): Promise<any> {
-  return fetchApi<any>("/fairness/daily");
+export async function getFairnessReport(): Promise<FairnessReport> {
+  return fetchApi<FairnessReport>("/fairness/daily");
 }
 
 /**
  * Login function
  */
 export async function login(username: string, password: string): Promise<LoginResponse> {
-  return fetchApi<LoginResponse>("/auth/login", {
-    method: "POST",
-    body: JSON.stringify({ username, password }),
-  });
+  try {
+    return await fetchApi<LoginResponse>("/auth/login", {
+      method: "POST",
+      body: JSON.stringify({ username, password }),
+    });
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 401) {
+      throw new ApiError("Kullanıcı adı veya şifre hatalı.", 401);
+    }
+    if (err instanceof ApiError && err.status === 429) {
+      throw new ApiError("Çok fazla giriş denemesi. Lütfen daha sonra tekrar deneyin.", 429);
+    }
+    throw err;
+  }
 }
 
 /** Backend /auth/register error messages -> Turkish UI labels */
@@ -173,10 +229,13 @@ export async function getUserProfile() {
  * Kullanıcı şifresini günceller.
  */
 export async function changePassword(old_password: string, new_password: string): Promise<{ message: string }> {
-  return fetchApi<{ message: string }>("/auth/change-password", {
+  const res = await fetchApi<{ message: string; access_token: string }>("/auth/change-password", {
     method: "POST",
     body: JSON.stringify({ old_password, new_password }),
   });
+  // The old token is revoked by the backend
+  useAuthStore.getState().setToken(res.access_token);
+  return res;
 }
 
 /**
@@ -189,9 +248,7 @@ export async function updateProfile(email: string): Promise<{ message: string; e
   });
 }
 
-/**
- * Gerçek Türkiye banka tekliflerini hesaplar ve getirir.
- */
+/** Example instalments of several banks for a TL amount. */
 export async function getBankOffers(payload: {
   amount?: number | string;
   term_months?: number;

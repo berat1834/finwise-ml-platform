@@ -21,7 +21,7 @@ export interface DashboardStats {
   total_applications: number;
   approval_rate: number | string;
   total_volume: string;
-  di_score: number;
+  di_score: number | null;
   application_trend?: string;
   approval_trend?: string;
   volume_trend?: string;
@@ -30,24 +30,33 @@ export interface DashboardStats {
 
 export interface ShapFeature {
   feature: string;
-  contribution?: number;
-  value?: number;
-  impact?: number;
-  direction?: string;
+  contribution: number;
 }
 
-export interface CreditEvaluationRequest {
-  person_age: string | number;
-  person_income: string | number;
-  person_emp_length: string | number;
-  loan_amnt: string | number;
-  loan_int_rate: string | number;
-  loan_percent_income: string | number;
-  cb_person_cred_hist_length: string | number;
-  person_home_ownership: string;
-  loan_intent: string;
-  loan_grade: string;
-  cb_person_default_on_file: string;
+/** Form inputs are kept as text until they are validated. */
+export type ApplicationFormData = Record<
+  | "applicant_name"
+  | "person_age"
+  | "person_income"
+  | "person_emp_length"
+  | "person_home_ownership"
+  | "loan_amnt"
+  | "loan_int_rate"
+  | "loan_intent"
+  | "cb_person_cred_hist_length"
+  | "cb_person_default_on_file",
+  string
+>;
+
+export interface ImprovementSuggestion {
+  code: string;
+  title: string;
+  approval_probability_delta: number;
+  simulated: { tahmin: string; onay_olasiligi: number };
+}
+
+export interface ImprovementOptionsResponse {
+  suggestions: ImprovementSuggestion[];
 }
 
 export interface FraudAnalysis {
@@ -57,26 +66,77 @@ export interface FraudAnalysis {
 }
 
 export interface CreditEvaluationResponse {
-  tahmin?: string;
-  onay_olasiligi?: number;
-  red_olasiligi?: number;
+  application_id: number;
+  decision: "Approved" | "Rejected";
+  onay_olasiligi: number;
+  red_olasiligi: number;
+  threshold: number;
+  summary: string;
+  reasons: { text: string; effect: "olumlu" | "olumsuz" }[];
   shap_top_features?: ShapFeature[];
-  fraud_risk?: number;
-  decision?: string;
+  explanation_method?: "shap" | "heuristic";
+  adverse_action?: { recommendations: string[] };
   fraud_analysis?: FraudAnalysis;
 }
 
 export interface Application {
-  id?: number;
-  application_id?: number;
+  id: number;
   applicant_name?: string;
   decision: string;
   risk_score?: number;
   model_used?: string;
+  loan_amnt?: number;
+  created_at?: string | null;
+  form_data?: Record<string, string | number | null>;
+}
+
+/** A dataset record returned by the simulated TCKN lookup. */
+export interface CustomerRecord {
+  record_no: number;
+  defaulted: boolean;
+  profile: Record<string, string | number>;
+}
+
+interface GroupRate {
+  group: string;
+  default_rate: number;
+  count: number;
+}
+
+export interface MiningReport {
+  generated_at: string;
+  model_version: string;
+  dataset: { rows: number; columns: number; default_rate: number; missing: Record<string, number>; duplicates: number };
+  preparation: {
+    outliers_removed: number; rows_after_cleaning: number; dropped_columns: string[]; derived_columns: string[];
+    train: number; validation: number; test: number;
+  };
+  patterns: Record<"loan_ratio" | "income" | "home" | "intent" | "past_default", GroupRate[]>;
+  rules: { conditions: string[]; default_rate: number; count: number }[];
+  segments: {
+    k: number; silhouette: number;
+    items: { count: number; age: number; income: number; employment: number; amount: number; ratio: number; default_rate: number }[];
+  };
+  comparison: { name: string; in_use: boolean; accuracy: number; precision: number; recall: number; f1: number; roc_auc: number }[];
+  evaluation: {
+    confusion: { tn: number; fp: number; fn: number; tp: number };
+    roc: { fpr: number; tpr: number }[];
+    importance: { feature: string; importance: number }[];
+  };
 }
 
 export interface HistoryResponse {
   applications: Application[];
+}
+
+export interface FairnessReport {
+  date: string;
+  status: "ok" | "insufficient_data";
+  sample_size: number;
+  min_sample_size: number;
+  approval_rates: Record<string, number>;
+  disparate_impact_ratio: number | null;
+  passes_80_rule: boolean | null;
 }
 
 export interface UserProfile {
@@ -139,16 +199,16 @@ export interface FeatureDriftMetric {
 }
 
 export interface DriftAnalysisResponse {
-  overall_status: "STABLE" | "MODERATE_DRIFT" | "CRITICAL_DRIFT";
+  overall_status: "STABLE" | "MODERATE_DRIFT" | "CRITICAL_DRIFT" | "INSUFFICIENT_DATA";
   overall_psi: number;
   max_feature_psi: number;
-  severity: "success" | "warning" | "danger";
+  severity: "success" | "warning" | "danger" | "info";
   drifted_features_count: number;
   total_evaluated_features: number;
   total_live_applications_in_db: number;
   evaluation_window_size: number;
   sample_warning?: boolean;
-  sample_warning_message?: string;
+  sample_warning_message?: string | null;
   summary_message: string;
   recommendations: string[];
   features: Record<string, FeatureDriftMetric>;
