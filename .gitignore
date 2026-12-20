@@ -41,12 +41,13 @@ build/
 
 # ML Artifacts
 *.joblib
+!backend/production_model.joblib
 *.pkl
 *.h5
 *.hdf5
 *.keras
-models/
-!models/.keep
+/models/*
+!/models/.keep
 
 # Environment
 .env

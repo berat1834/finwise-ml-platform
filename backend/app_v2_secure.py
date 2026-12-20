@@ -23,7 +23,6 @@ from typing import Any, cast
 
 import bleach
 import joblib
-import numpy as np
 from dotenv import load_dotenv
 from flask import Flask, jsonify, request, Response, send_from_directory
 from flasgger import Swagger
@@ -56,6 +55,7 @@ def _split_csv_env(name: str, fallback: str) -> list[str]:
     raw = os.getenv(name, fallback)
     return [x.strip() for x in str(raw).split(",") if x.strip()]
 
+
 # ---------------------------------------------------------------------------
 # Logging
 # ---------------------------------------------------------------------------
@@ -75,7 +75,9 @@ file_handler = RotatingFileHandler(
     maxBytes=int(os.getenv("LOG_MAX_BYTES", 2097152)),
     backupCount=int(os.getenv("LOG_BACKUP_COUNT", 3)),
 )
-file_handler.setFormatter(logging.Formatter("%(asctime)s [%(levelname)s] %(name)s: %(message)s"))
+file_handler.setFormatter(
+    logging.Formatter("%(asctime)s [%(levelname)s] %(name)s: %(message)s")
+)
 logging.getLogger().addHandler(file_handler)
 
 # ---------------------------------------------------------------------------
@@ -89,14 +91,17 @@ _TRUSTED_PROXY_COUNT = int(os.getenv("TRUSTED_PROXY_COUNT", "0") or 0)
 if _TRUSTED_PROXY_COUNT > 0:
     from werkzeug.middleware.proxy_fix import ProxyFix
 
-    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=_TRUSTED_PROXY_COUNT, x_proto=_TRUSTED_PROXY_COUNT)
+    app.wsgi_app = ProxyFix(
+        app.wsgi_app, x_for=_TRUSTED_PROXY_COUNT, x_proto=_TRUSTED_PROXY_COUNT
+    )
 
 from flask import Blueprint
-auth_bp = Blueprint('auth', __name__)
-credit_bp = Blueprint('credit', __name__)
-dashboard_bp = Blueprint('dashboard', __name__)
-compliance_bp = Blueprint('compliance', __name__)
-health_bp = Blueprint('health', __name__)
+
+auth_bp = Blueprint("auth", __name__)
+credit_bp = Blueprint("credit", __name__)
+dashboard_bp = Blueprint("dashboard", __name__)
+compliance_bp = Blueprint("compliance", __name__)
+health_bp = Blueprint("health", __name__)
 
 APP_START_TS = time.time()
 APP_ENV = os.getenv("FLASK_ENV", "production").lower()
@@ -107,8 +112,16 @@ ENFORCE_JSON_REQUESTS = _parse_bool("ENFORCE_JSON_REQUESTS", True)
 
 _MIN_SECRET_LENGTH = 32
 _PLACEHOLDER_SECRET_MARKERS = (
-    "change-me", "changeme", "change_me", "change-in-production",
-    "your-secret", "your-jwt", "your_secure", "dev-secret", "dev-jwt", "replace_me",
+    "change-me",
+    "changeme",
+    "change_me",
+    "change-in-production",
+    "your-secret",
+    "your-jwt",
+    "your_secure",
+    "dev-secret",
+    "dev-jwt",
+    "replace_me",
 )
 
 
@@ -117,7 +130,9 @@ def validate_config() -> None:
     for name in ("JWT_SECRET_KEY", "SECRET_KEY"):
         value = os.getenv(name, "").strip()
         lowered = value.lower()
-        if len(value) < _MIN_SECRET_LENGTH or any(m in lowered for m in _PLACEHOLDER_SECRET_MARKERS):
+        if len(value) < _MIN_SECRET_LENGTH or any(
+            m in lowered for m in _PLACEHOLDER_SECRET_MARKERS
+        ):
             raise RuntimeError(
                 f"Refusing to start: {name} must be a random value of at least "
                 f"{_MIN_SECRET_LENGTH} characters. Generate one with: "
@@ -126,6 +141,7 @@ def validate_config() -> None:
 
     if IS_PRODUCTION and not os.getenv("DATABASE_URL"):
         raise RuntimeError("Refusing to start: DATABASE_URL must be set.")
+
 
 CORS(
     cast(Any, app),
@@ -152,18 +168,20 @@ limiter = Limiter(
 from app.models.models import db, User, Application, ManualOverride, AuditLog
 
 
-
 # ---------------------------------------------------------------------------
 # ML Model loading  (primary + optional canary)
 # ---------------------------------------------------------------------------
 from app.utils.data_utils import CATEGORICAL_COLS, NUMERIC_COLS
 from app.ml.inference import predict_rejection_proba
 from app.services.plain_language import (
+    BORDER_WIDTH,
     FRAUD_FILTER_VERSION,
     FRAUD_SUMMARY,
     answer_question,
     decision_summary,
     describe_factors,
+    is_borderline,
+    source_field,
 )
 from app.ml.model_constants import (
     PRODUCTION_MODEL_PATH,
@@ -230,8 +248,18 @@ PRIMARY_THRESHOLD = _load_threshold_safe(
     float(PRIMARY_META.get("threshold", 0.5)),
 )
 
-CANARY_MODEL_PATH = os.getenv("CANARY_MODEL_PATH", os.path.join(os.path.dirname(os.path.abspath(__file__)), "model_production_fair.joblib"))
-CANARY_META_PATH = os.getenv("CANARY_MODEL_META_PATH", os.path.join(os.path.dirname(os.path.abspath(__file__)), "model_production_fair_meta.json"))
+CANARY_MODEL_PATH = os.getenv(
+    "CANARY_MODEL_PATH",
+    os.path.join(
+        os.path.dirname(os.path.abspath(__file__)), "model_production_fair.joblib"
+    ),
+)
+CANARY_META_PATH = os.getenv(
+    "CANARY_MODEL_META_PATH",
+    os.path.join(
+        os.path.dirname(os.path.abspath(__file__)), "model_production_fair_meta.json"
+    ),
+)
 CANARY_MODEL = _load_model_safe(CANARY_MODEL_PATH)
 CANARY_META = _load_meta_safe(CANARY_META_PATH)
 CANARY_THRESHOLD = float(CANARY_META.get("threshold", PRIMARY_THRESHOLD))
@@ -239,7 +267,6 @@ CANARY_THRESHOLD = float(CANARY_META.get("threshold", PRIMARY_THRESHOLD))
 # ---------------------------------------------------------------------------
 # Model Router
 # ---------------------------------------------------------------------------
-import random
 import hashlib as _hashlib
 
 
@@ -257,7 +284,10 @@ class ModelRouter:
 
     def _use_canary(self, route_key: str) -> bool:
         """Deterministic bucket assignment using route_key hash."""
-        bucket = int(_hashlib.md5(route_key.encode(), usedforsecurity=False).hexdigest(), 16) % 100
+        bucket = (
+            int(_hashlib.md5(route_key.encode(), usedforsecurity=False).hexdigest(), 16)
+            % 100
+        )
         return bucket < self.canary_percent
 
     def route(self, feature_df, route_key: str = "") -> dict:
@@ -266,13 +296,17 @@ class ModelRouter:
             route_key = str(uuid.uuid4())
 
         if self.mode == "single" or CANARY_MODEL is None:
-            result = self._predict(PRIMARY_MODEL, PRIMARY_META, PRIMARY_THRESHOLD, feature_df)
+            result = self._predict(
+                PRIMARY_MODEL, PRIMARY_META, PRIMARY_THRESHOLD, feature_df
+            )
             result["model_routing"] = {"mode": self.mode, "model_used": "primary"}
             self._counters["primary"] += 1
             return result
 
         if self.mode == "shadow":
-            result = self._predict(PRIMARY_MODEL, PRIMARY_META, PRIMARY_THRESHOLD, feature_df)
+            result = self._predict(
+                PRIMARY_MODEL, PRIMARY_META, PRIMARY_THRESHOLD, feature_df
+            )
             # Run canary silently
             try:
                 self._predict(CANARY_MODEL, CANARY_META, CANARY_THRESHOLD, feature_df)
@@ -284,11 +318,15 @@ class ModelRouter:
 
         # canary mode
         if self._use_canary(route_key):
-            result = self._predict(CANARY_MODEL, CANARY_META, CANARY_THRESHOLD, feature_df)
+            result = self._predict(
+                CANARY_MODEL, CANARY_META, CANARY_THRESHOLD, feature_df
+            )
             result["model_routing"] = {"mode": "canary", "model_used": "canary"}
             self._counters["canary"] += 1
         else:
-            result = self._predict(PRIMARY_MODEL, PRIMARY_META, PRIMARY_THRESHOLD, feature_df)
+            result = self._predict(
+                PRIMARY_MODEL, PRIMARY_META, PRIMARY_THRESHOLD, feature_df
+            )
             result["model_routing"] = {"mode": "canary", "model_used": "primary"}
             self._counters["primary"] += 1
         return result
@@ -296,11 +334,11 @@ class ModelRouter:
     @staticmethod
     def _predict(model, meta: dict, threshold: float, df) -> dict:
         from app.utils.data_utils import remove_leakage_columns
-        
+
         # Remove leakage columns first!
         df = remove_leakage_columns(df)
         model_input = df
-        
+
         is_pipeline = hasattr(model, "named_steps")
 
         if not is_pipeline and hasattr(model, "feature_names_in_"):
@@ -424,14 +462,40 @@ def _visible_applications(user):
     return Application.query.filter_by(analyst_id=user.id)
 
 
+def _needs_review(record) -> bool:
+    """Close to the limit and not yet looked at by a person."""
+    return (
+        record.reviewed_by_user_id is None
+        and record.model_version != FRAUD_FILTER_VERSION
+        and is_borderline(record.rejection_probability, record.threshold_used)
+    )
+
+
+def _needs_review_filter():
+    """The same rule as ``_needs_review`` for database queries."""
+    return db.and_(
+        Application.reviewed_by_user_id.is_(None),
+        db.func.coalesce(Application.model_version, "") != FRAUD_FILTER_VERSION,
+        db.func.abs(Application.rejection_probability - Application.threshold_used)
+        <= BORDER_WIDTH,
+    )
+
+
 def _plain_decision(record) -> dict:
     """Jargon-free view of a stored decision."""
     approved = (record.final_decision or record.decision) == "ONAYLANDI"
     if record.model_version == FRAUD_FILTER_VERSION:
         summary = FRAUD_SUMMARY
-        factors = [{"text": reason, "effect": "olumsuz"} for reason in record.adverse_action_reasons or []]
+        factors = [
+            {"text": reason, "effect": "olumsuz"}
+            for reason in record.adverse_action_reasons or []
+        ]
     else:
-        summary = decision_summary(record.decision == "ONAYLANDI", record.rejection_probability, record.threshold_used)
+        summary = decision_summary(
+            record.decision == "ONAYLANDI",
+            record.rejection_probability,
+            record.threshold_used,
+        )
         factors = describe_factors(record.to_dict(), record.shap_values)
     if record.is_overridden:
         summary += " Bu karar daha sonra bir yetkili tarafından elle değiştirildi."
@@ -446,7 +510,11 @@ def _credential_fingerprint(user) -> str:
 def _issue_token(user) -> str:
     return create_access_token(
         identity=user.username,
-        additional_claims={"role": user.role, "user_id": user.id, "cred": _credential_fingerprint(user)},
+        additional_claims={
+            "role": user.role,
+            "user_id": user.id,
+            "cred": _credential_fingerprint(user),
+        },
     )
 
 
@@ -468,7 +536,15 @@ def _current_di_ratio():
     return round(ratio, 2) if ratio is not None else None
 
 
-def _write_audit_event(*, event_type: str, identity: str = "", application_id=None, detail=None, status_code: int = 200, response_time_ms: float = 0.0) -> None:
+def _write_audit_event(
+    *,
+    event_type: str,
+    identity: str = "",
+    application_id=None,
+    detail=None,
+    status_code: int = 200,
+    response_time_ms: float = 0.0,
+) -> None:
     """Best-effort audit write helper; never raises to caller."""
     try:
         actor = _resolve_user(identity) if identity else None
@@ -476,7 +552,11 @@ def _write_audit_event(*, event_type: str, identity: str = "", application_id=No
             user_id=actor.id if actor else None,
             event_type=event_type,
             event_detail=json.dumps(detail or {}, ensure_ascii=False),
-            application_id=int(str(application_id)) if application_id is not None and str(application_id).isdigit() else None,
+            application_id=(
+                int(str(application_id))
+                if application_id is not None and str(application_id).isdigit()
+                else None
+            ),
             endpoint=request.path,
             method=request.method,
             ip_address=request.remote_addr,
@@ -508,6 +588,7 @@ def require_roles(*roles):
 
     return decorator
 
+
 # ---------------------------------------------------------------------------
 # Prometheus metrics (optional – fail gracefully)
 # ---------------------------------------------------------------------------
@@ -520,6 +601,7 @@ try:
         generate_latest,
         CONTENT_TYPE_LATEST,
     )
+
     _prom_registry = CollectorRegistry()
     _prom_requests = Counter(
         "finwise_requests_total",
@@ -622,8 +704,9 @@ _stats = {"total": 0, "approved": 0, "rejected": 0, "overridden": 0}
 # ---------------------------------------------------------------------------
 import pandas as pd
 
-# The model was trained on dollar amounts, so application amounts are dollars too.
-MODEL_CURRENCY = "USD"
+# The model was trained on dollar amounts, so amounts are stored in dollars. The currency
+# the applicant used and its rate are stored too, see app/services/currency.py.
+from app.services.currency import entered_amount, find_currency, format_totals
 
 FEATURE_COLS = NUMERIC_COLS + CATEGORICAL_COLS  # from data_utils
 
@@ -651,6 +734,7 @@ def _sanitize(s: str, maxlen: int = 255) -> str:
 # ---------------------------------------------------------------------------
 def _heuristic_top_features(feature_row: dict, top_n: int = 5) -> list:
     """Create deterministic pseudo-contributions so explanation export is never empty."""
+
     def _to_float(name, default=0.0):
         try:
             return float(feature_row.get(name, default))
@@ -676,11 +760,14 @@ def _heuristic_top_features(feature_row: dict, top_n: int = 5) -> list:
     ]
 
     ranked = sorted(heuristics, key=lambda x: abs(x[1]), reverse=True)[:top_n]
-    return [{"feature": f, "contribution": float(v), "method": "heuristic"} for f, v in ranked]
+    return [
+        {"feature": f, "contribution": float(v), "method": "heuristic"}
+        for f, v in ranked
+    ]
 
 
 def _explanation_method(features: list) -> str:
-    """"shap" only when every value came from SHAP; unlabelled legacy rows count as heuristic."""
+    """ "shap" only when every value came from SHAP; unlabelled legacy rows count as heuristic."""
     if features and all(f.get("method") == "shap" for f in features):
         return "shap"
     return "heuristic"
@@ -718,14 +805,24 @@ def _shap_top_features(model, df, top_n: int = 5) -> list:
             explainer = _shap.TreeExplainer(clf)
             shap_values = explainer.shap_values(X_pre)
             # index [1] = positive class (rejection)
-            vals = shap_values[1][0] if isinstance(shap_values, list) else shap_values[0]
+            vals = (
+                shap_values[1][0] if isinstance(shap_values, list) else shap_values[0]
+            )
         except Exception:
             explainer = _shap.KernelExplainer(clf.predict_proba, X_pre[:1])
             sv = explainer.shap_values(X_pre, nsamples=100)
             vals = sv[1][0]
 
-        pairs = sorted(zip(feat_names, vals), key=lambda x: abs(x[1]), reverse=True)
-        return [{"feature": f, "contribution": float(v), "method": "shap"} for f, v in pairs[:top_n]]
+        # Derived and one-hot columns are added to the form field they come from
+        totals: dict[str, float] = {}
+        for name, value in zip(feat_names, vals):
+            field = source_field(str(name))
+            totals[field] = totals.get(field, 0.0) + float(value)
+        pairs = sorted(totals.items(), key=lambda x: abs(x[1]), reverse=True)
+        return [
+            {"feature": f, "contribution": float(v), "method": "shap"}
+            for f, v in pairs[:top_n]
+        ]
     except Exception as exc:
         logger.warning("SHAP failed, using rule-based heuristic explanation: %s", exc)
         return _heuristic_top_features(feature_row, top_n=top_n)
@@ -755,9 +852,12 @@ def _adverse_action_notice(data: dict, shap_features: list) -> dict:
     if data.get("person_emp_length", 5) < 2:
         reasons.append("İstihdam süresi çok kısa (< 2 yıl)")
     if data.get("person_income", 100000) < 30000:
-        reasons.append("Yıllık gelir yetersiz (< 30.000 $)")
+        reasons.append("Yıllık gelir görece düşük")
     if not reasons and shap_features:
-        reasons = [f"{sf['feature']} etkisi (katkı: {sf['contribution']:.3f})" for sf in shap_features[:3]]
+        reasons = [
+            f"{sf['feature']} etkisi (katkı: {sf['contribution']:.3f})"
+            for sf in shap_features[:3]
+        ]
     recommendations = [
         "Mevcut borçlarınızı zamanında ödeyin",
         "Daha düşük bir kredi tutarı isteyin",
@@ -774,6 +874,7 @@ def _adverse_action_notice(data: dict, shap_features: list) -> dict:
 # PUBLIC endpoints
 # ---------------------------------------------------------------------------
 
+
 @health_bp.route("/health")
 @limiter.exempt
 def health():
@@ -782,17 +883,18 @@ def health():
         db.session.execute(db.text("SELECT 1"))
     except Exception:
         db_ok = False
-    return jsonify({
-        "status": "up",
-        "uptime_seconds": int(time.time() - APP_START_TS),
-        "database": "connected" if db_ok else "disconnected",
-        "model": "loaded" if (PRIMARY_MODEL is not None) else "not_loaded",
-        "routing_mode": router.mode,
-        "canary_loaded": CANARY_MODEL is not None,
-        "timestamp": utcnow().isoformat(),
-        "version": "2.0.0",
-    })
-
+    return jsonify(
+        {
+            "status": "up",
+            "uptime_seconds": int(time.time() - APP_START_TS),
+            "database": "connected" if db_ok else "disconnected",
+            "model": "loaded" if (PRIMARY_MODEL is not None) else "not_loaded",
+            "routing_mode": router.mode,
+            "canary_loaded": CANARY_MODEL is not None,
+            "timestamp": utcnow().isoformat(),
+            "version": "2.0.0",
+        }
+    )
 
 
 @lru_cache(maxsize=8)
@@ -817,6 +919,7 @@ def _file_md5(path: str) -> str:
 @require_roles("admin")
 def health_startup():
     """Startup diagnostics for local troubleshooting and deployment checks."""
+
     def _safe_db_uri(uri: str) -> str:
         if not uri:
             return ""
@@ -837,36 +940,51 @@ def health_startup():
 
     db_ping = _db_ping()
 
-    return jsonify({
-        "status": "up" if db_ping["ok"] else "degraded",
-        "uptime_seconds": round(time.time() - APP_START_TS, 2),
-        "runtime": {
-            "routing_mode": router.mode,
-            "canary_loaded": CANARY_MODEL is not None,
-            "shap_available": SHAP_AVAILABLE,
-            "prometheus_enabled": PROM_AVAILABLE,
-        },
-        "database": db_ping,
-        "artifacts": {
-            "primary_model_exists": Path(PRODUCTION_MODEL_PATH).exists(),
-            "primary_model_md5": _file_md5(PRODUCTION_MODEL_PATH) if Path(PRODUCTION_MODEL_PATH).exists() else None,
-            "primary_meta_exists": Path(PRODUCTION_META_PATH).exists(),
-            "canary_model_exists": Path(CANARY_MODEL_PATH).exists(),
-            "canary_model_md5": _file_md5(CANARY_MODEL_PATH) if Path(CANARY_MODEL_PATH).exists() else None,
-            "canary_meta_exists": Path(CANARY_META_PATH).exists(),
-        },
-        "config": {
-            "database_uri": _safe_db_uri(app.config.get("SQLALCHEMY_DATABASE_URI", "")),
-            "max_content_length": app.config.get("MAX_CONTENT_LENGTH"),
-            "jwt_expires_seconds": int(app.config["JWT_ACCESS_TOKEN_EXPIRES"].total_seconds()),
-        },
-        "timestamp": utcnow().isoformat(),
-    })
+    return jsonify(
+        {
+            "status": "up" if db_ping["ok"] else "degraded",
+            "uptime_seconds": round(time.time() - APP_START_TS, 2),
+            "runtime": {
+                "routing_mode": router.mode,
+                "canary_loaded": CANARY_MODEL is not None,
+                "shap_available": SHAP_AVAILABLE,
+                "prometheus_enabled": PROM_AVAILABLE,
+            },
+            "database": db_ping,
+            "artifacts": {
+                "primary_model_exists": Path(PRODUCTION_MODEL_PATH).exists(),
+                "primary_model_md5": (
+                    _file_md5(PRODUCTION_MODEL_PATH)
+                    if Path(PRODUCTION_MODEL_PATH).exists()
+                    else None
+                ),
+                "primary_meta_exists": Path(PRODUCTION_META_PATH).exists(),
+                "canary_model_exists": Path(CANARY_MODEL_PATH).exists(),
+                "canary_model_md5": (
+                    _file_md5(CANARY_MODEL_PATH)
+                    if Path(CANARY_MODEL_PATH).exists()
+                    else None
+                ),
+                "canary_meta_exists": Path(CANARY_META_PATH).exists(),
+            },
+            "config": {
+                "database_uri": _safe_db_uri(
+                    app.config.get("SQLALCHEMY_DATABASE_URI", "")
+                ),
+                "max_content_length": app.config.get("MAX_CONTENT_LENGTH"),
+                "jwt_expires_seconds": int(
+                    app.config["JWT_ACCESS_TOKEN_EXPIRES"].total_seconds()
+                ),
+            },
+            "timestamp": utcnow().isoformat(),
+        }
+    )
 
 
 # ---------------------------------------------------------------------------
 # SIMULATOR endpoint  (/api/v2/simulate/approval)
 # ---------------------------------------------------------------------------
+
 
 def _simulation_default_base_row() -> dict:
     return {
@@ -891,23 +1009,43 @@ def _load_simulation_context(base_application_id=None) -> tuple:
     if base_application_id:
         try:
             user = _resolve_user(get_jwt_identity())
-            app_rec = _visible_applications(user).filter_by(id=int(base_application_id)).first()
+            app_rec = (
+                _visible_applications(user)
+                .filter_by(id=int(base_application_id))
+                .first()
+            )
             if app_rec:
-                base_row.update({
-                    "person_age": int(app_rec.person_age or 30),
-                    "person_income": float(app_rec.person_income or 60000),
-                    "person_emp_length": int(app_rec.person_emp_length or 5),
-                    "loan_amnt": float(app_rec.loan_amnt or 20000),
-                    "loan_int_rate": float(getattr(app_rec, "loan_int_rate", 14.0) or 14.0),
-                    "loan_percent_income": float(getattr(app_rec, "loan_percent_income", 0.33) or 0.33),
-                    "cb_person_cred_hist_length": int(app_rec.cb_person_cred_hist_length or 4),
-                    "person_home_ownership": str(app_rec.person_home_ownership or "RENT"),
-                    "loan_intent": str(app_rec.loan_intent or "PERSONAL"),
-                    "loan_grade": str(app_rec.loan_grade or "C"),
-                    "cb_person_default_on_file": str(app_rec.cb_person_default_on_file or "N"),
-                })
-                approval_prob = float(getattr(app_rec, "approval_probability", 0.5) or 0.5)
-                rejection_prob = float(getattr(app_rec, "rejection_probability", 0.5) or 0.5)
+                base_row.update(
+                    {
+                        "person_age": int(app_rec.person_age or 30),
+                        "person_income": float(app_rec.person_income or 60000),
+                        "person_emp_length": int(app_rec.person_emp_length or 5),
+                        "loan_amnt": float(app_rec.loan_amnt or 20000),
+                        "loan_int_rate": float(
+                            getattr(app_rec, "loan_int_rate", 14.0) or 14.0
+                        ),
+                        "loan_percent_income": float(
+                            getattr(app_rec, "loan_percent_income", 0.33) or 0.33
+                        ),
+                        "cb_person_cred_hist_length": int(
+                            app_rec.cb_person_cred_hist_length or 4
+                        ),
+                        "person_home_ownership": str(
+                            app_rec.person_home_ownership or "RENT"
+                        ),
+                        "loan_intent": str(app_rec.loan_intent or "PERSONAL"),
+                        "loan_grade": str(app_rec.loan_grade or "C"),
+                        "cb_person_default_on_file": str(
+                            app_rec.cb_person_default_on_file or "N"
+                        ),
+                    }
+                )
+                approval_prob = float(
+                    getattr(app_rec, "approval_probability", 0.5) or 0.5
+                )
+                rejection_prob = float(
+                    getattr(app_rec, "rejection_probability", 0.5) or 0.5
+                )
                 if approval_prob > 1:
                     approval_prob = approval_prob / 100.0
                 if rejection_prob > 1:
@@ -923,9 +1061,26 @@ def _load_simulation_context(base_application_id=None) -> tuple:
     return base_row, original_prediction
 
 
+def _overrides_to_dollars(overrides: dict) -> dict:
+    """Amounts typed by a user, converted from ``overrides["currency"]`` to model dollars."""
+    currency = find_currency(overrides.get("currency")) or find_currency("USD")
+    converted = dict(overrides)
+    for field in ("person_income", "loan_amnt"):
+        try:
+            converted[field] = currency.to_model(float(overrides[field]))
+        except (KeyError, TypeError, ValueError):
+            continue  # missing or unreadable: handled like any other override
+    return converted
+
+
 def _apply_simulation_overrides(base_row: dict, overrides: dict) -> dict:
     updated = dict(base_row)
-    _str_fields = {"person_home_ownership", "loan_intent", "loan_grade", "cb_person_default_on_file"}
+    _str_fields = {
+        "person_home_ownership",
+        "loan_intent",
+        "loan_grade",
+        "cb_person_default_on_file",
+    }
     for k, v in (overrides or {}).items():
         if k not in updated:
             continue
@@ -938,9 +1093,13 @@ def _apply_simulation_overrides(base_row: dict, overrides: dict) -> dict:
     updated["person_income"] = max(1, min(1_000_000, float(updated["person_income"])))
     updated["loan_amnt"] = max(500, min(500_000, float(updated["loan_amnt"])))
     updated["loan_int_rate"] = max(0.1, min(50.0, float(updated["loan_int_rate"])))
-    updated["loan_percent_income"] = _loan_to_income(updated["loan_amnt"], updated["person_income"])
+    updated["loan_percent_income"] = _loan_to_income(
+        updated["loan_amnt"], updated["person_income"]
+    )
     updated["person_emp_length"] = max(0, min(60, int(updated["person_emp_length"])))
-    updated["cb_person_cred_hist_length"] = max(0, min(60, int(updated["cb_person_cred_hist_length"])))
+    updated["cb_person_cred_hist_length"] = max(
+        0, min(60, int(updated["cb_person_cred_hist_length"]))
+    )
     return updated
 
 
@@ -956,6 +1115,7 @@ def _simulate_from_base_row(base_row: dict, route_key: str = "simulate") -> dict
         "threshold": result["threshold"],
         "model_routing": result.get("model_routing"),
     }
+
 
 @credit_bp.route("/api/v2/ai-risk-assistant", methods=["POST"])
 @jwt_required()
@@ -975,7 +1135,12 @@ def ai_risk_assistant():
         if record:
             decision = _plain_decision(record)
 
-    return jsonify({"answer": answer_question(question, decision), "context_used": decision is not None})
+    return jsonify(
+        {
+            "answer": answer_question(question, decision),
+            "context_used": decision is not None,
+        }
+    )
 
 
 @credit_bp.route("/api/v2/simulate/approval", methods=["POST"])
@@ -1014,7 +1179,9 @@ def simulate_approval():
     base_application_id = data.get("base_application_id")
     try:
         base_row, original_prediction = _load_simulation_context(base_application_id)
-        base_row = _apply_simulation_overrides(base_row, overrides)
+        base_row = _apply_simulation_overrides(
+            base_row, _overrides_to_dollars(overrides)
+        )
     except Exception as exc:
         return jsonify({"error": f"Invalid override value: {exc}"}), 400
 
@@ -1022,17 +1189,21 @@ def simulate_approval():
 
     delta = None
     if original_prediction:
-        delta = round(simulated["onay_olasiligi"] - original_prediction["onay_olasiligi"], 4)
+        delta = round(
+            simulated["onay_olasiligi"] - original_prediction["onay_olasiligi"], 4
+        )
 
-    return jsonify({
-        "simulated": simulated,
-        "original": original_prediction,
-        "approval_probability_delta": delta,
-        "features_used": base_row,
-        "overrides_applied": list(overrides.keys()),
-        "base_application_id": base_application_id,
-        "note": "Simulation only — no data was written to the database.",
-    })
+    return jsonify(
+        {
+            "simulated": simulated,
+            "original": original_prediction,
+            "approval_probability_delta": delta,
+            "features_used": base_row,
+            "overrides_applied": list(overrides.keys()),
+            "base_application_id": base_application_id,
+            "note": "Simulation only — no data was written to the database.",
+        }
+    )
 
 
 @credit_bp.route("/api/v2/simulate/improvement-options", methods=["POST"])
@@ -1049,8 +1220,12 @@ def simulate_improvement_options():
     base_overrides: dict = raw_overrides if isinstance(raw_overrides, dict) else {}
 
     base_row, original_prediction = _load_simulation_context(base_application_id)
-    base_row = _apply_simulation_overrides(base_row, base_overrides)
-    original_sim = original_prediction or _simulate_from_base_row(base_row, route_key="simulate_improve_base")
+    base_row = _apply_simulation_overrides(
+        base_row, _overrides_to_dollars(base_overrides)
+    )
+    original_sim = original_prediction or _simulate_from_base_row(
+        base_row, route_key="simulate_improve_base"
+    )
 
     # Interest rate and loan grade are excluded from the model as leakage columns,
     # so scenarios that change them could never affect the result.
@@ -1085,26 +1260,38 @@ def simulate_improvement_options():
     for scenario in candidate_scenarios:
         scenario_overrides = cast(dict, scenario.get("overrides") or {})
         scenario_row = _apply_simulation_overrides(base_row, scenario_overrides)
-        simulated = _simulate_from_base_row(scenario_row, route_key=f"simulate_{scenario['code']}")
+        simulated = _simulate_from_base_row(
+            scenario_row, route_key=f"simulate_{scenario['code']}"
+        )
         delta = round(simulated["onay_olasiligi"] - original_sim["onay_olasiligi"], 4)
-        evaluated.append({
-            "code": scenario["code"],
-            "title": scenario["title"],
-            "description": scenario["description"],
-            "overrides": scenario["overrides"],
-            "simulated": simulated,
-            "approval_probability_delta": delta,
-        })
+        evaluated.append(
+            {
+                "code": scenario["code"],
+                "title": scenario["title"],
+                "description": scenario["description"],
+                "overrides": scenario["overrides"],
+                "simulated": simulated,
+                "approval_probability_delta": delta,
+            }
+        )
 
-    evaluated.sort(key=lambda item: (item["approval_probability_delta"], item["simulated"]["onay_olasiligi"]), reverse=True)
+    evaluated.sort(
+        key=lambda item: (
+            item["approval_probability_delta"],
+            item["simulated"]["onay_olasiligi"],
+        ),
+        reverse=True,
+    )
 
-    return jsonify({
-        "status": "ok",
-        "base_application_id": base_application_id,
-        "original": original_sim,
-        "suggestions": evaluated[:3],
-        "note": "Suggestions are heuristic scenario simulations only.",
-    })
+    return jsonify(
+        {
+            "status": "ok",
+            "base_application_id": base_application_id,
+            "original": original_sim,
+            "suggestions": evaluated[:3],
+            "note": "Suggestions are heuristic scenario simulations only.",
+        }
+    )
 
 
 @credit_bp.route("/api/v2/applications/history")
@@ -1123,54 +1310,67 @@ def applications_history():
         limit = 20
     limit = max(1, min(limit, 100))
 
-    q = Application.query
-    if user.role != "admin":
-        q = q.filter_by(analyst_id=user.id)
+    q = _visible_applications(user)
+    if request.args.get("needs_review") == "1":
+        q = q.filter(_needs_review_filter())
 
     rows = q.order_by(Application.created_at.desc()).limit(limit).all()
     items = []
     for row in rows:
         dec_val = row.final_decision or row.decision
         is_approved = dec_val in ("ONAYLANDI", "Approved")
-        risk_val = row.risk_score if row.risk_score is not None else row.rejection_probability
-        items.append({
-            "id": row.id,
-            "application_id": row.id,
-            "applicant_name": row.applicant_name or f"Başvuru #{row.id}",
-            "customer_id": row.applicant_name or row.applicant_id or f"Müşteri #{row.id}",
-            "loan_amnt": row.loan_amnt,
-            "decision": "Approved" if is_approved else "Rejected",
-            "raw_decision": dec_val,
-            "risk_score": float(risk_val) if risk_val is not None else 0.0,
-            "model_used": row.model_version or "XGBoost",
-            "approval_probability": row.approval_probability,
-            "rejection_probability": row.rejection_probability,
-            "created_at": row.created_at.isoformat() if row.created_at else None,
-            "currency": MODEL_CURRENCY,
-            "form_data": {
-                "customer_id": row.applicant_name or row.applicant_id,
-                "person_age": row.person_age,
-                "person_income": row.person_income,
-                "person_emp_length": row.person_emp_length,
-                "loan_amnt": row.loan_amnt,
-                "loan_int_rate": row.loan_int_rate,
-                "loan_percent_income": row.loan_percent_income,
-                "cb_person_cred_hist_length": row.cb_person_cred_hist_length,
-                "person_home_ownership": row.person_home_ownership,
-                "loan_intent": row.loan_intent,
-                "loan_grade": row.loan_grade,
-                "cb_person_default_on_file": row.cb_person_default_on_file,
-            },
-        })
+        risk_val = (
+            row.risk_score if row.risk_score is not None else row.rejection_probability
+        )
+        items.append(
+            {
+                "id": row.id,
+                "application_id": row.id,
+                "applicant_name": row.applicant_name or f"Başvuru #{row.id}",
+                "customer_id": row.applicant_name
+                or row.applicant_id
+                or f"Müşteri #{row.id}",
+                "loan_amnt": entered_amount(row, "loan_amnt"),
+                "decision": "Approved" if is_approved else "Rejected",
+                "raw_decision": dec_val,
+                "is_overridden": bool(row.is_overridden),
+                "evaluated_by": row.analyst.username if row.analyst else None,
+                "needs_review": _needs_review(row),
+                "risk_score": float(risk_val) if risk_val is not None else 0.0,
+                "model_used": row.model_version or "XGBoost",
+                "approval_probability": row.approval_probability,
+                "rejection_probability": row.rejection_probability,
+                "created_at": row.created_at.isoformat() if row.created_at else None,
+                "currency": row.currency or "USD",
+                "form_data": {
+                    "customer_id": row.applicant_name or row.applicant_id,
+                    "person_age": row.person_age,
+                    "person_income": entered_amount(row, "person_income"),
+                    "person_emp_length": row.person_emp_length,
+                    "loan_amnt": entered_amount(row, "loan_amnt"),
+                    "loan_int_rate": row.loan_int_rate,
+                    "loan_percent_income": row.loan_percent_income,
+                    "cb_person_cred_hist_length": row.cb_person_cred_hist_length,
+                    "person_home_ownership": row.person_home_ownership,
+                    "loan_intent": row.loan_intent,
+                    "loan_grade": row.loan_grade,
+                    "cb_person_default_on_file": row.cb_person_default_on_file,
+                },
+            }
+        )
 
-    return jsonify({
-        "status": "ok",
-        "applications": items,
-        "count": len(items),
-    })
+    return jsonify(
+        {
+            "status": "ok",
+            "applications": items,
+            "count": len(items),
+        }
+    )
 
 
-@credit_bp.route("/api/v2/applications/<int:application_id>/report/pdf", methods=["GET"])
+@credit_bp.route(
+    "/api/v2/applications/<int:application_id>/report/pdf", methods=["GET"]
+)
 @jwt_required()
 @limiter.limit("60 per hour")
 def download_credit_report_pdf(application_id: int):
@@ -1189,7 +1389,10 @@ def download_credit_report_pdf(application_id: int):
 
     try:
         from app.services.pdf_report_service import generate_credit_report_pdf
-        pdf_data = generate_credit_report_pdf(app_record, analyst_user=user, di_ratio=_current_di_ratio())
+
+        pdf_data = generate_credit_report_pdf(
+            app_record, analyst_user=user, di_ratio=_current_di_ratio()
+        )
         filename = f"FinWise_Kredi_Raporu_FW-{app_record.id:06d}.pdf"
         return Response(
             pdf_data,
@@ -1200,11 +1403,15 @@ def download_credit_report_pdf(application_id: int):
             },
         )
     except Exception as exc:
-        logger.error("PDF generation failed for application %s: %s", application_id, exc)
+        logger.error(
+            "PDF generation failed for application %s: %s", application_id, exc
+        )
         return jsonify({"error": "PDF rapor üretimi başarısız"}), 500
 
 
-@credit_bp.route("/api/v2/applications/history/<int:application_id>", methods=["DELETE"])
+@credit_bp.route(
+    "/api/v2/applications/history/<int:application_id>", methods=["DELETE"]
+)
 @jwt_required()
 @limiter.limit("120 per hour")
 def applications_history_delete(application_id: int):
@@ -1222,18 +1429,22 @@ def applications_history_delete(application_id: int):
         return jsonify({"error": "Application not found"}), 404
 
     db.session.delete(row)
-    db.session.add(AuditLog(
-        user_id=user.id,
-        event_type="history_delete",
-        event_detail=json.dumps({"deleted_id": application_id}),
-        endpoint=request.path,
-        method=request.method,
-        ip_address=request.remote_addr,
-        user_agent=request.user_agent.string[:255] if request.user_agent else None,
-        status_code=200,
-    ))
+    db.session.add(
+        AuditLog(
+            user_id=user.id,
+            event_type="history_delete",
+            event_detail=json.dumps({"deleted_id": application_id}),
+            endpoint=request.path,
+            method=request.method,
+            ip_address=request.remote_addr,
+            user_agent=request.user_agent.string[:255] if request.user_agent else None,
+            status_code=200,
+        )
+    )
     db.session.commit()
-    logger.info("History record deleted user=%s application_id=%s", identity, application_id)
+    logger.info(
+        "History record deleted user=%s application_id=%s", identity, application_id
+    )
     return jsonify({"status": "ok", "deleted_id": application_id})
 
 
@@ -1254,16 +1465,18 @@ def applications_history_clear():
     deleted = len(rows)
     for row in rows:
         db.session.delete(row)
-    db.session.add(AuditLog(
-        user_id=user.id,
-        event_type="history_clear",
-        event_detail=json.dumps({"deleted_count": deleted}),
-        endpoint=request.path,
-        method=request.method,
-        ip_address=request.remote_addr,
-        user_agent=request.user_agent.string[:255] if request.user_agent else None,
-        status_code=200,
-    ))
+    db.session.add(
+        AuditLog(
+            user_id=user.id,
+            event_type="history_clear",
+            event_detail=json.dumps({"deleted_count": deleted}),
+            endpoint=request.path,
+            method=request.method,
+            ip_address=request.remote_addr,
+            user_agent=request.user_agent.string[:255] if request.user_agent else None,
+            status_code=200,
+        )
+    )
     db.session.commit()
     logger.info("History cleared user=%s deleted_count=%s", identity, deleted)
 
@@ -1290,7 +1503,9 @@ def metrics():
         rates = fairness["approval_rates"]
         # NaN instead of 0 so that missing data does not trigger the fairness alerts.
         nan = float("nan")
-        _prom_di_ratio.set(nan if fairness["di_ratio"] is None else fairness["di_ratio"])
+        _prom_di_ratio.set(
+            nan if fairness["di_ratio"] is None else fairness["di_ratio"]
+        )
         _prom_approval_rate_protected.set(rates.get("Q1", nan))
         _prom_approval_rate_reference.set(rates.get("Q5", nan))
     except Exception as exc:
@@ -1298,6 +1513,7 @@ def metrics():
     # Adapter telemetry
     try:
         from bank_offer_adapters import get_offer_adapter_stats as _get_adapter_stats
+
         _astats = _get_adapter_stats()
         _prom_adapter_fallback.set(_astats["total"]["fallback_count"])
         for _bc, _bv in _astats["banks"].items():
@@ -1315,6 +1531,7 @@ def metrics():
 # ---------------------------------------------------------------------------
 # AUTH endpoints
 # ---------------------------------------------------------------------------
+
 
 @auth_bp.route("/auth/register", methods=["POST"])
 @limiter.limit("10 per hour")
@@ -1340,7 +1557,14 @@ def auth_register():
     if not _is_valid_email(email):
         return jsonify({"error": "valid email is required"}), 400
     if not _is_strong_password(password):
-        return jsonify({"error": "password must be at least 10 chars and include upper/lowercase letters and digits"}), 400
+        return (
+            jsonify(
+                {
+                    "error": "password must be at least 10 chars and include upper/lowercase letters and digits"
+                }
+            ),
+            400,
+        )
 
     allowed_domains = _allowed_registration_domains()
     domain = _email_domain(email)
@@ -1350,7 +1574,11 @@ def auth_register():
             _write_audit_event(
                 event_type="auth_register_denied",
                 identity=username,
-                detail={"reason": "invalid_invite", "mode": mode, "email_domain": domain},
+                detail={
+                    "reason": "invalid_invite",
+                    "mode": mode,
+                    "email_domain": domain,
+                },
                 status_code=403,
             )
             return jsonify({"error": "valid invite code is required"}), 403
@@ -1362,7 +1590,11 @@ def auth_register():
             _write_audit_event(
                 event_type="auth_register_denied",
                 identity=username,
-                detail={"reason": "domain_not_allowed", "mode": mode, "email_domain": domain},
+                detail={
+                    "reason": "domain_not_allowed",
+                    "mode": mode,
+                    "email_domain": domain,
+                },
                 status_code=403,
             )
             return jsonify({"error": "email domain is not allowed"}), 403
@@ -1390,7 +1622,10 @@ def auth_register():
         detail={"username": username, "email": email, "mode": mode, "role": role},
         status_code=201,
     )
-    return jsonify({"message": "Kullanıcı başarıyla oluşturuldu", "username": username}), 201
+    return (
+        jsonify({"message": "Kullanıcı başarıyla oluşturuldu", "username": username}),
+        201,
+    )
 
 
 @auth_bp.route("/auth/admin/create-user", methods=["POST"])
@@ -1411,7 +1646,14 @@ def auth_admin_create_user():
     if role not in ("analyst", "manager", "admin"):
         return jsonify({"error": "role must be analyst, manager or admin"}), 400
     if not _is_strong_password(password):
-        return jsonify({"error": "password must be at least 10 chars and include upper/lowercase letters and digits"}), 400
+        return (
+            jsonify(
+                {
+                    "error": "password must be at least 10 chars and include upper/lowercase letters and digits"
+                }
+            ),
+            400,
+        )
 
     if User.query.filter_by(username=username).first():
         return jsonify({"error": "username already exists"}), 409
@@ -1431,10 +1673,130 @@ def auth_admin_create_user():
     _write_audit_event(
         event_type="auth_admin_create_user_success",
         identity=actor,
-        detail={"created_username": username, "created_email": email, "created_role": role},
+        detail={
+            "created_username": username,
+            "created_email": email,
+            "created_role": role,
+        },
         status_code=201,
     )
     return jsonify({"message": "User created", "username": username, "role": role}), 201
+
+
+@auth_bp.route("/auth/admin/users")
+@jwt_required()
+@require_roles("admin")
+@limiter.limit("300 per hour")
+def auth_admin_list_users():
+    """All accounts with their number of evaluated applications."""
+    counts = dict(
+        db.session.query(Application.analyst_id, db.func.count(Application.id))
+        .group_by(Application.analyst_id)
+        .all()
+    )
+    return jsonify(
+        {
+            "users": [
+                {
+                    "id": u.id,
+                    "username": u.username,
+                    "email": u.email,
+                    "role": u.role,
+                    "is_active": bool(u.is_active),
+                    "last_login": u.last_login.isoformat() if u.last_login else None,
+                    "application_count": counts.get(u.id, 0),
+                }
+                for u in User.query.order_by(User.username).all()
+            ]
+        }
+    )
+
+
+@auth_bp.route("/auth/admin/users/<int:user_id>", methods=["PATCH"])
+@jwt_required()
+@require_roles("admin")
+@limiter.limit("60 per hour")
+def auth_admin_update_user(user_id: int):
+    """Change role, open/close the account or set a new password."""
+    actor = _resolve_user(get_jwt_identity())
+    target = db.session.get(User, user_id)
+    if target is None:
+        return jsonify({"error": "Kullanıcı bulunamadı."}), 404
+    # Protects against locking out the last administrator by mistake
+    if target.id == actor.id:
+        return jsonify({"error": "Kendi hesabınızı buradan değiştiremezsiniz."}), 400
+
+    data = request.get_json(silent=True) or {}
+    changes = {}
+    if "role" in data:
+        if data["role"] not in ("analyst", "manager", "admin"):
+            return jsonify({"error": "Geçersiz yetki."}), 400
+        changes["role"] = data["role"]
+    if "is_active" in data:
+        if not isinstance(data["is_active"], bool):
+            return jsonify({"error": "Geçersiz hesap durumu."}), 400
+        changes["is_active"] = data["is_active"]
+    new_password = data.get("new_password")
+    if new_password is not None and not (
+        isinstance(new_password, str) and _is_strong_password(new_password)
+    ):
+        return (
+            jsonify(
+                {
+                    "error": "Şifre en az 10 karakter olmalı; büyük harf, küçük harf ve rakam içermelidir."
+                }
+            ),
+            400,
+        )
+    if not changes and new_password is None:
+        return jsonify({"error": "Değiştirilecek bilgi gönderilmedi."}), 400
+
+    for name, value in changes.items():
+        setattr(target, name, value)
+    if new_password is not None:
+        target.password_hash = generate_password_hash(new_password)
+    db.session.commit()
+    _write_audit_event(
+        event_type="auth_admin_update_user",
+        identity=actor.username,
+        detail={
+            "target": target.username,
+            **changes,
+            "password_changed": new_password is not None,
+        },
+    )
+    return jsonify({"message": "Kullanıcı güncellendi"})
+
+
+@auth_bp.route("/auth/admin/audit-log")
+@jwt_required()
+@require_roles("admin")
+@limiter.limit("300 per hour")
+def auth_admin_audit_log():
+    """Latest recorded actions, newest first."""
+    rows = (
+        db.session.query(AuditLog, User.username)
+        .outerjoin(User, AuditLog.user_id == User.id)
+        .order_by(AuditLog.id.desc())
+        .limit(100)
+        .all()
+    )
+    return jsonify(
+        {
+            "entries": [
+                {
+                    "id": log.id,
+                    "event_type": log.event_type,
+                    "username": username,
+                    "application_id": log.application_id,
+                    "created_at": (
+                        log.created_at.isoformat() if log.created_at else None
+                    ),
+                }
+                for log, username in rows
+            ]
+        }
+    )
 
 
 @auth_bp.route("/auth/admin/registration-policy")
@@ -1450,14 +1812,20 @@ def auth_admin_registration_policy():
     _write_audit_event(
         event_type="auth_admin_registration_policy_view",
         identity=actor,
-        detail={"mode": mode, "domains_count": len(domains), "invite_configured": invite_configured},
+        detail={
+            "mode": mode,
+            "domains_count": len(domains),
+            "invite_configured": invite_configured,
+        },
         status_code=200,
     )
 
     return jsonify(
         {
             "registration_mode": mode,
-            "allow_public_registration_legacy": _parse_bool("ALLOW_PUBLIC_REGISTRATION", False),
+            "allow_public_registration_legacy": _parse_bool(
+                "ALLOW_PUBLIC_REGISTRATION", False
+            ),
             "invite_code_configured": invite_configured,
             "allowed_email_domains": domains,
             "self_signup_role": "analyst",
@@ -1478,7 +1846,10 @@ def auth_login():
         _write_audit_event(
             event_type="auth_login_bad_request",
             identity=username,
-            detail={"username_present": bool(username), "password_present": bool(password)},
+            detail={
+                "username_present": bool(username),
+                "password_present": bool(password),
+            },
             status_code=400,
             response_time_ms=(time.time() - t0) * 1000.0,
         )
@@ -1493,7 +1864,15 @@ def auth_login():
             status_code=429,
             response_time_ms=(time.time() - t0) * 1000.0,
         )
-        return jsonify({"error": "Too many failed login attempts", "retry_after_seconds": retry_after}), 429
+        return (
+            jsonify(
+                {
+                    "error": "Too many failed login attempts",
+                    "retry_after_seconds": retry_after,
+                }
+            ),
+            429,
+        )
 
     user = User.query.filter_by(username=username, is_active=True).first()
 
@@ -1521,7 +1900,14 @@ def auth_login():
         status_code=200,
         response_time_ms=(time.time() - t0) * 1000.0,
     )
-    return jsonify({"access_token": token, "token_type": "Bearer", "username": username, "role": user.role})
+    return jsonify(
+        {
+            "access_token": token,
+            "token_type": "Bearer",
+            "username": username,
+            "role": user.role,
+        }
+    )
 
 
 @auth_bp.route("/auth/me", methods=["GET"])
@@ -1538,16 +1924,26 @@ def auth_me():
     except Exception:
         pass
 
-    return jsonify({
-        "id": user.id,
-        "username": user.username,
-        "email": user.email,
-        "role": user.role,
-        "is_active": user.is_active,
-        "created_at": user.created_at.isoformat() if getattr(user, "created_at", None) else None,
-        "last_login": user.last_login.isoformat() if getattr(user, "last_login", None) else None,
-        "evaluated_count": evaluated_count,
-    })
+    return jsonify(
+        {
+            "id": user.id,
+            "username": user.username,
+            "email": user.email,
+            "role": user.role,
+            "is_active": user.is_active,
+            "created_at": (
+                user.created_at.isoformat()
+                if getattr(user, "created_at", None)
+                else None
+            ),
+            "last_login": (
+                user.last_login.isoformat()
+                if getattr(user, "last_login", None)
+                else None
+            ),
+            "evaluated_count": evaluated_count,
+        }
+    )
 
 
 @auth_bp.route("/auth/change-password", methods=["POST"])
@@ -1576,9 +1972,14 @@ def auth_change_password():
         return jsonify({"error": "Mevcut şifreniz hatalı"}), 400
 
     if not _is_strong_password(new_password):
-        return jsonify({
-            "error": "Yeni şifre en az 10 karakter olmalı; büyük harf, küçük harf ve rakam içermelidir"
-        }), 400
+        return (
+            jsonify(
+                {
+                    "error": "Yeni şifre en az 10 karakter olmalı; büyük harf, küçük harf ve rakam içermelidir"
+                }
+            ),
+            400,
+        )
 
     if check_password_hash(user.password_hash, new_password):
         return jsonify({"error": "Yeni şifre mevcut şifreyle aynı olamaz"}), 400
@@ -1593,7 +1994,15 @@ def auth_change_password():
         status_code=200,
     )
     # Older tokens are now invalid; hand the current session a fresh one.
-    return jsonify({"message": "Şifreniz başarıyla güncellendi", "access_token": _issue_token(user)}), 200
+    return (
+        jsonify(
+            {
+                "message": "Şifreniz başarıyla güncellendi",
+                "access_token": _issue_token(user),
+            }
+        ),
+        200,
+    )
 
 
 @auth_bp.route("/auth/update-profile", methods=["PUT"])
@@ -1613,7 +2022,14 @@ def auth_update_profile():
 
     existing = User.query.filter(User.email == new_email, User.id != user.id).first()
     if existing:
-        return jsonify({"error": "Bu e-posta adresi başka bir kullanıcı tarafından kullanılıyor"}), 409
+        return (
+            jsonify(
+                {
+                    "error": "Bu e-posta adresi başka bir kullanıcı tarafından kullanılıyor"
+                }
+            ),
+            409,
+        )
 
     user.email = new_email
     db.session.commit()
@@ -1628,212 +2044,40 @@ def auth_update_profile():
 
 
 # ---------------------------------------------------------------------------
-# REAL TURKISH BANK OFFERS endpoint (/api/v2/bank-offers)
+# BANK OFFERS endpoint (/api/v2/bank-offers)
 # ---------------------------------------------------------------------------
-def _effective_annual_rate(net_amount: float, installment: float, term: int) -> float:
-    """Yearly cost in percent: compounded, with the fee deducted from the amount received."""
-    low, high = 0.0, 1.0
-    for _ in range(60):
-        rate = (low + high) / 2
-        present_value = installment * (1 - (1 + rate) ** -term) / rate
-        if present_value > net_amount:
-            low = rate
-        else:
-            high = rate
-    return round(((1 + low) ** 12 - 1) * 100, 2)
-
-
 @credit_bp.route("/api/v2/bank-offers", methods=["POST"])
 @jwt_required()
 @limiter.limit("60 per hour")
-def get_real_bank_offers():
-    """
-    Kredi tutarı, vade ve risk skoruna göre Türkiye'deki gerçek bankaların
-    güncel faiz oranları ve KKDF+BSMV vergileri dahil anüite taksitlerini hesaplar.
-    """
+def bank_offers():
+    """Instalments of a lira loan at the rates the banks publish, taxes included."""
+    from app.services import bank_rates
+
     data = request.get_json(silent=True) or {}
     try:
         amount = float(data.get("amount"))
-    except (ValueError, TypeError):
-        return jsonify({"error": "Lütfen geçerli bir kredi tutarı girin."}), 400
-    if not 1_000 <= amount <= 10_000_000:
-        return jsonify({"error": "Kredi tutarı 1.000 TL ile 10.000.000 TL arasında olmalıdır."}), 400
-
-    try:
-        term = int(data.get("term_months") or 36)
-    except (ValueError, TypeError):
-        term = 36
-    if term not in (6, 12, 18, 24, 36):
+        term = int(data.get("term_months") or 12)
+    except (ValueError, TypeError, OverflowError):
+        return jsonify({"error": "Lütfen geçerli bir kredi tutarı ve vade girin."}), 400
+    if not bank_rates.MIN_AMOUNT <= amount <= bank_rates.MAX_AMOUNT:
+        return (
+            jsonify(
+                {"error": "Kredi tutarı 1.000 TL ile 10.000.000 TL arasında olmalıdır."}
+            ),
+            400,
+        )
+    if term not in bank_rates.TERMS:
         return jsonify({"error": "Vade 6, 12, 18, 24 veya 36 ay olabilir."}), 400
-
-    try:
-        risk_score = float(data.get("risk_score", 0.20))
-    except (ValueError, TypeError):
-        risk_score = 0.20
-
-    decision = str(data.get("decision", "ONAYLANDI")).upper()
-    is_approved = ("ONAY" in decision or "APPROV" in decision)
-
-    # Bank definitions with base market interest rates (Aylık %)
-    # KKDF (%15) + BSMV (%5) = %20 vergi çarpanı: brüt_faiz = aylik_faiz * 1.20
-    bank_catalog = [
-        {
-            "bank_id": "akbank",
-            "bank_name": "Akbank",
-            "product_name": "Doğrudan İhtiyaç Kredisi",
-            "base_rate": 0.0379,  # %3.79 aylık
-            "fee_free": False,
-            "badge": "En Düşük Faiz",
-            "badge_type": "success",
-            "sponsored": True,
-            "color": "#E30613",
-            "features": ["3 Ay Erteleme İmkanı", "FinWise Özel İndirimi", "Şubeye Gitmeden"],
-            "apply_url": "https://www.akbank.com/basvuru/hizli-ihtiyac-kredisi",
-        },
-        {
-            "bank_id": "garanti",
-            "bank_name": "Garanti BBVA",
-            "product_name": "Bireysel İhtiyaç Kredisi",
-            "base_rate": 0.0389,  # %3.89 aylık
-            "fee_free": False,
-            "badge": "Hızlı Onay",
-            "badge_type": "primary",
-            "sponsored": False,
-            "color": "#008542",
-            "features": ["5 Dakikada Hesabında", "Mobil Onay", "Masrafsız Erken Kapama"],
-            "apply_url": "https://www.garantibbva.com.tr/krediler/ihtiyac-kredisi",
-        },
-        {
-            "bank_id": "enpara",
-            "bank_name": "Enpara.com",
-            "product_name": "Masrafsız İhtiyaç Kredisi",
-            "base_rate": 0.0415,  # %4.15 aylık
-            "fee_free": True,    # 0 TL dosya masrafı!
-            "badge": "0 TL Dosya Masrafı",
-            "badge_type": "warning",
-            "sponsored": False,
-            "color": "#6C1D5F",
-            "features": ["Dosya Masrafı Yok", "Ömür Boyu Ücretsiz", "Gizli Ücret Yok"],
-            "apply_url": "https://www.qnb.com.tr/enpara/krediler/ihtiyac-kredisi",
-        },
-        {
-            "bank_id": "isbank",
-            "bank_name": "Türkiye İş Bankası",
-            "product_name": "İş'te Kredi",
-            "base_rate": 0.0395,  # %3.95 aylık
-            "fee_free": False,
-            "badge": "Güvenilir Tercih",
-            "badge_type": "default",
-            "sponsored": False,
-            "color": "#004888",
-            "features": ["Esnek Ödeme Planı", "Maaş Müşterisine Özel Oran", "Maksimum Güven"],
-            "apply_url": "https://www.isbank.com.tr/ihtiyac-kredisi",
-        },
-        {
-            "bank_id": "yapikredi",
-            "bank_name": "Yapı Kredi",
-            "product_name": "Görüntülü İhtiyaç Kredisi",
-            "base_rate": 0.0399,  # %3.99 aylık
-            "fee_free": False,
-            "badge": "Esnek Taksit",
-            "badge_type": "default",
-            "sponsored": False,
-            "color": "#0A2B70",
-            "features": ["Görüntülü Görüşmeyle Anında", "Serbest Ödemeli Taksit"],
-            "apply_url": "https://www.yapikredi.com.tr/bireysel-bankacilik/krediler/bireysel-ihtiyac-kredisi",
-        },
-        {
-            "bank_id": "qnb",
-            "bank_name": "QNB Finansbank",
-            "product_name": "İhtiyaç Kredisi",
-            "base_rate": 0.0409,  # %4.09 aylık
-            "fee_free": False,
-            "badge": "Kolay Başvuru",
-            "badge_type": "default",
-            "sponsored": False,
-            "color": "#6E1C44",
-            "features": ["Kolay Transfer", "Gelir Belgesiz Başvuru"],
-            "apply_url": "https://www.qnbfinansbank.com/bireysel-ihtiyac-kredisi",
-        },
-        {
-            "bank_id": "ziraat",
-            "bank_name": "Ziraat Bankası",
-            "product_name": "Tüketici Kredisi",
-            "base_rate": 0.0424,  # %4.24 aylık
-            "fee_free": False,
-            "badge": "Kamu Güvencesi",
-            "badge_type": "default",
-            "sponsored": False,
-            "color": "#BA0C2F",
-            "features": ["Geniş Şube Ağı", "Kamu Çalışanı İndirimi"],
-            "apply_url": "https://www.ziraatbank.com.tr/tr/bireysel/krediler/tuketici-kredisi",
-        },
-    ]
-
-    # Risk adjustments: low risk gets slight rate benefit, high risk gets surcharge
-    rate_adjustment = 0.0
-    if risk_score < 0.15:
-        rate_adjustment = -0.0010  # -0.10% indirim
-    elif risk_score > 0.40:
-        rate_adjustment = +0.0025  # +0.25% risk primi
-
-    offers = []
-    for item in bank_catalog:
-        item_base_rate = float(cast(Any, item).get("base_rate", 0.04))
-        effective_monthly_rate = max(0.015, item_base_rate + rate_adjustment)
-        # KKDF %15 + BSMV %5 = %20 toplam vergi
-        gross_monthly_rate = effective_monthly_rate * 1.20
-
-        # Anüite formülü
-        factor = (1.0 + gross_monthly_rate) ** term
-        if factor > 1.0:
-            monthly_installment = amount * (gross_monthly_rate * factor) / (factor - 1.0)
-        else:
-            monthly_installment = amount / term
-
-        total_repayment = monthly_installment * term
-        total_interest = total_repayment - amount
-        fee = 0.0 if bool(cast(Any, item).get("fee_free", False)) else round(amount * 0.005 * 1.05, 2)  # %0.5 + %5 BSMV
-
-        annual_cost_rate = _effective_annual_rate(amount - fee, monthly_installment, term)
-
-        offers.append({
-            "bank_id": item["bank_id"],
-            "bank_name": item["bank_name"],
-            "product_name": item["product_name"],
-            "color": item["color"],
-            "badge": item["badge"],
-            "badge_type": item["badge_type"],
-            "sponsored": item["sponsored"],
-            "features": item["features"],
-            "apply_url": item["apply_url"],
-            "loan_amount": amount,
-            "term_months": term,
-            "monthly_interest_rate": round(effective_monthly_rate * 100.0, 2),
-            "monthly_installment": round(monthly_installment, 2),
-            "total_repayment": round(total_repayment, 2),
-            "total_interest_and_tax": round(total_interest, 2),
-            "processing_fee": fee,
-            "annual_cost_rate": annual_cost_rate,
-            "currency": "TRY",
-            "is_preapproved": is_approved,
-        })
-
-    # Sıralama: Aylık taksit en düşükten yükseğe
-    offers.sort(key=lambda x: (x["monthly_installment"], x["total_repayment"]))
-
-    return jsonify({
-        "status": "ok",
-        "loan_amount": amount,
-        "term_months": term,
-        "risk_score": risk_score,
-        "decision": decision,
-        "is_approved": is_approved,
-        "currency": "TRY",
-        "offers_count": len(offers),
-        "offers": offers,
-        "disclaimer": "Bu bir örnek hesaplamadır. Faiz, vergi ve masraf oranları varsayımdır; bankaların güncel teklifi değildir. Gerçek oranlar için bankanıza danışın."
-    })
+    if term > bank_rates.max_term(amount):
+        return (
+            jsonify(
+                {
+                    "error": "250.000 TL üzerindeki ihtiyaç kredilerinde vade en fazla 24 ay olabilir."
+                }
+            ),
+            400,
+        )
+    return jsonify(bank_rates.bank_offers(amount, term))
 
 
 # ---------------------------------------------------------------------------
@@ -1845,10 +2089,44 @@ def get_real_bank_offers():
 def get_customer_by_tckn(tckn):
     if not tckn or len(tckn) != 11 or not tckn.isdigit():
         return jsonify({"error": "Geçersiz TCKN. 11 haneli rakam giriniz."}), 400
-        
+
     from app.services.mining_service import find_demo_customer
 
     return jsonify(find_demo_customer(tckn))
+
+
+@credit_bp.route("/api/v2/batch-evaluate", methods=["POST"])
+@jwt_required()
+@require_roles("manager", "admin")
+@limiter.limit("30 per hour")
+def batch_evaluate():
+    """Score many applications from CSV text. Nothing is stored."""
+    if PRIMARY_MODEL is None:
+        return jsonify({"error": "Model not loaded"}), 503
+    from app.services.batch_service import (
+        BatchError,
+        evaluate_batch,
+        read_rows,
+        sample_rows,
+    )
+
+    data = request.get_json(silent=True) or {}
+    try:
+        rows = (
+            sample_rows() if data.get("sample") is True else read_rows(data.get("csv"))
+        )
+        result = evaluate_batch(
+            rows, _parse_application, PRIMARY_MODEL, PRIMARY_THRESHOLD
+        )
+    except BatchError as exc:
+        return jsonify({"error": str(exc)}), 400
+    _write_audit_event(
+        event_type="batch_evaluated",
+        identity=get_jwt_identity(),
+        detail={"evaluated": result["evaluated"], "skipped": result["skipped"]},
+        status_code=200,
+    )
+    return jsonify(result)
 
 
 @dashboard_bp.route("/api/v2/data-mining/report")
@@ -1868,24 +2146,134 @@ def data_mining_report():
 # ---------------------------------------------------------------------------
 
 REQUIRED_FIELDS = [
-    "person_age", "person_income", "person_emp_length",
-    "loan_amnt", "loan_int_rate",
-    "cb_person_cred_hist_length", "person_home_ownership",
-    "loan_intent", "loan_grade", "cb_person_default_on_file",
+    "person_age",
+    "person_income",
+    "person_emp_length",
+    "loan_amnt",
+    "loan_int_rate",
+    "cb_person_cred_hist_length",
+    "person_home_ownership",
+    "loan_intent",
+    "loan_grade",
+    "cb_person_default_on_file",
 ]
 
 
-def _save_application(identity, feature_row: dict, data: dict, route_key: str, **decision_fields) -> int:
+class InvalidApplication(ValueError):
+    """Input that cannot be evaluated; the message is shown to the user."""
+
+    def __init__(self, message: str, missing: list | None = None):
+        super().__init__(message)
+        self.missing = missing or []
+
+
+def _parse_application(data: dict) -> dict:
+    """Validate one application and return the model's input fields, amounts in dollars."""
+    currency = find_currency(data.get("currency"))
+    if currency is None:
+        raise InvalidApplication("Para birimi TL veya dolar olmalıdır.")
+
+    # Validate required fields
+    missing = [f for f in REQUIRED_FIELDS if f not in data]
+    if missing:
+        raise InvalidApplication("Lütfen tüm alanları doldurun.", missing)
+
+    # Input validation / sanitisation
+    try:
+        person_age = int(data["person_age"])
+        person_income = float(data["person_income"])
+        loan_amnt = float(data["loan_amnt"])
+        loan_int_rate = float(data["loan_int_rate"])
+        cb_cred_hist = int(data["cb_person_cred_hist_length"])
+        person_emp_length = int(data["person_emp_length"])
+    except (ValueError, TypeError, OverflowError):
+        raise InvalidApplication(
+            "Yaş, gelir, tutar ve süre alanlarına yalnızca sayı girin."
+        )
+
+    if not (18 <= person_age <= 100):
+        raise InvalidApplication("Yaş 18 ile 100 arasında olmalıdır.")
+    if not (0 < person_income <= currency.max_income):
+        raise InvalidApplication(
+            f"Yıllık gelir 0'dan büyük ve en fazla {currency.format(currency.max_income)} olmalıdır."
+        )
+    if not (currency.min_loan <= loan_amnt <= currency.max_loan):
+        raise InvalidApplication(
+            f"Kredi tutarı {currency.format(currency.min_loan)} ile {currency.format(currency.max_loan)} arasında olmalıdır."
+        )
+    if not (0 < loan_int_rate <= 100):
+        raise InvalidApplication("Faiz oranı 0'dan büyük ve en fazla 100 olmalıdır.")
+    if not (0 <= person_emp_length <= 60):
+        raise InvalidApplication("Çalışma süresi 0 ile 60 yıl arasında olmalıdır.")
+    if not (0 <= cb_cred_hist <= 60):
+        raise InvalidApplication("Kredi geçmişi 0 ile 60 yıl arasında olmalıdır.")
+    # Derived on the server: a client-supplied ratio could contradict amount and income.
+    if loan_amnt > person_income:
+        raise InvalidApplication("Kredi tutarı yıllık gelirden yüksek olamaz.")
+    loan_percent_income = _loan_to_income(loan_amnt, person_income)
+
+    home_ownership = _sanitize(data.get("person_home_ownership", "")).upper()
+    loan_intent = _sanitize(data.get("loan_intent", "")).upper()
+    loan_grade = _sanitize(data.get("loan_grade", "")).upper()
+    default_on_file = _sanitize(data.get("cb_person_default_on_file", "N")).upper()
+
+    valid_home_ownership = {"RENT", "OWN", "MORTGAGE", "OTHER"}
+    valid_loan_intent = {
+        "PERSONAL",
+        "EDUCATION",
+        "MEDICAL",
+        "VENTURE",
+        "HOMEIMPROVEMENT",
+        "DEBTCONSOLIDATION",
+    }
+    valid_loan_grade = {"A", "B", "C", "D", "E", "F", "G"}
+    valid_default_on_file = {"Y", "N"}
+
+    if home_ownership not in valid_home_ownership:
+        raise InvalidApplication("Lütfen ev durumunu listeden seçin.")
+    if loan_intent not in valid_loan_intent:
+        raise InvalidApplication("Lütfen kredi amacını listeden seçin.")
+    if loan_grade not in valid_loan_grade:
+        raise InvalidApplication("Kredi notu A ile G arasında olmalıdır.")
+    if default_on_file not in valid_default_on_file:
+        raise InvalidApplication("Lütfen ödenmemiş borç sorusunu yanıtlayın.")
+
+    return {
+        "person_age": person_age,
+        "person_income": currency.to_model(person_income),
+        "person_emp_length": person_emp_length,
+        "loan_amnt": currency.to_model(loan_amnt),
+        "loan_int_rate": loan_int_rate,
+        "loan_percent_income": loan_percent_income,
+        "cb_person_cred_hist_length": cb_cred_hist,
+        "person_home_ownership": home_ownership,
+        "loan_intent": loan_intent,
+        "loan_grade": loan_grade,
+        "cb_person_default_on_file": default_on_file,
+    }
+
+
+def _save_application(
+    identity, feature_row: dict, data: dict, route_key: str, **decision_fields
+) -> int:
     """Persist one evaluated application and return its id."""
     user = _resolve_user(identity)
     now = utcnow()
+    currency = find_currency(data.get("currency"))
     record = Application(
+        currency=currency.code,
+        currency_rate=currency.rate,
         **feature_row,
         **decision_fields,
         risk_score=float(decision_fields["rejection_probability"]),
         analyst_id=user.id if user else None,
         applicant_id=route_key[:50],
-        applicant_name=_sanitize(data.get("applicant_name") or data.get("customer_id") or f"Başvuru #{str(uuid.uuid4())[:8]}", 200),
+        applicant_name=_sanitize(
+            data.get("applicant_name")
+            or data.get("customer_id")
+            or f"Başvuru #{str(uuid.uuid4())[:8]}",
+            200,
+        ),
         ip_address=request.remote_addr,
         user_agent=request.user_agent.string[:255] if request.user_agent else None,
         application_date=now,
@@ -1908,84 +2296,33 @@ def predict():
     identity = get_jwt_identity()
     data = request.get_json(silent=True) or {}
 
-    # Validate required fields
-    missing = [f for f in REQUIRED_FIELDS if f not in data]
-    if missing:
-        return jsonify({"error": "Lütfen tüm alanları doldurun.", "missing_fields": missing}), 400
-
-    # Input validation / sanitisation
     try:
-        person_age = int(data["person_age"])
-        person_income = float(data["person_income"])
-        loan_amnt = float(data["loan_amnt"])
-        loan_int_rate = float(data["loan_int_rate"])
-        cb_cred_hist = int(data["cb_person_cred_hist_length"])
-        person_emp_length = int(data["person_emp_length"])
-    except (ValueError, TypeError, OverflowError):
-        return jsonify({"error": "Yaş, gelir, tutar ve süre alanlarına yalnızca sayı girin."}), 400
-
-    if not (18 <= person_age <= 100):
-        return jsonify({"error": "Yaş 18 ile 100 arasında olmalıdır."}), 400
-    if not (0 < person_income <= 1_000_000):
-        return jsonify({"error": "Yıllık gelir 0'dan büyük ve en fazla 1.000.000 $ olmalıdır."}), 400
-    if not (500 <= loan_amnt <= 500_000):
-        return jsonify({"error": "Kredi tutarı 500 $ ile 500.000 $ arasında olmalıdır."}), 400
-    if not (0 < loan_int_rate <= 50):
-        return jsonify({"error": "Faiz oranı 0'dan büyük ve en fazla 50 olmalıdır."}), 400
-    if not (0 <= person_emp_length <= 60):
-        return jsonify({"error": "Çalışma süresi 0 ile 60 yıl arasında olmalıdır."}), 400
-    if not (0 <= cb_cred_hist <= 60):
-        return jsonify({"error": "Kredi geçmişi 0 ile 60 yıl arasında olmalıdır."}), 400
-    # Derived on the server: a client-supplied ratio could contradict amount and income.
-    if loan_amnt > person_income:
-        return jsonify({"error": "Kredi tutarı yıllık gelirden yüksek olamaz."}), 400
-    loan_percent_income = _loan_to_income(loan_amnt, person_income)
-
-    home_ownership = _sanitize(data.get("person_home_ownership", "")).upper()
-    loan_intent = _sanitize(data.get("loan_intent", "")).upper()
-    loan_grade = _sanitize(data.get("loan_grade", "")).upper()
-    default_on_file = _sanitize(data.get("cb_person_default_on_file", "N")).upper()
-
-    valid_home_ownership = {"RENT", "OWN", "MORTGAGE", "OTHER"}
-    valid_loan_intent = {"PERSONAL", "EDUCATION", "MEDICAL", "VENTURE", "HOMEIMPROVEMENT", "DEBTCONSOLIDATION"}
-    valid_loan_grade = {"A", "B", "C", "D", "E", "F", "G"}
-    valid_default_on_file = {"Y", "N"}
-
-    if home_ownership not in valid_home_ownership:
-        return jsonify({"error": "Lütfen ev durumunu listeden seçin."}), 400
-    if loan_intent not in valid_loan_intent:
-        return jsonify({"error": "Lütfen kredi amacını listeden seçin."}), 400
-    if loan_grade not in valid_loan_grade:
-        return jsonify({"error": "Kredi notu A ile G arasında olmalıdır."}), 400
-    if default_on_file not in valid_default_on_file:
-        return jsonify({"error": "Lütfen ödenmemiş borç sorusunu yanıtlayın."}), 400
+        feature_row = _parse_application(data)
+    except InvalidApplication as exc:
+        body = {"error": str(exc)}
+        if exc.missing:
+            body["missing_fields"] = exc.missing
+        return jsonify(body), 400
 
     # --- FRAUD DETECTION & MOCK API LAYER ---
-    feature_row = {
-        "person_age": person_age,
-        "person_income": person_income,
-        "person_emp_length": person_emp_length,
-        "loan_amnt": loan_amnt,
-        "loan_int_rate": loan_int_rate,
-        "loan_percent_income": loan_percent_income,
-        "cb_person_cred_hist_length": cb_cred_hist,
-        "person_home_ownership": home_ownership,
-        "loan_intent": loan_intent,
-        "loan_grade": loan_grade,
-        "cb_person_default_on_file": default_on_file,
-    }
     route_key = str(data.get("customer_id") or uuid.uuid4())
 
     from app.services.fraud_service import FraudService
+
     fraud_analysis = FraudService.evaluate(feature_row)
-    
+
     if fraud_analysis["is_fraud"]:
         # Log the fraud attempt
-        logger.warning(f"Fraud detected! Score: {fraud_analysis['score']}. Reasons: {fraud_analysis['reasons']}")
-        
+        logger.warning(
+            f"Fraud detected! Score: {fraud_analysis['score']}. Reasons: {fraud_analysis['reasons']}"
+        )
+
         # Stored like any other decision so that history, statistics and audits include it.
         application_id = _save_application(
-            identity, feature_row, data, route_key,
+            identity,
+            feature_row,
+            data,
+            route_key,
             decision="REDDEDİLDİ",
             approval_probability=0.0,
             rejection_probability=1.0,
@@ -1997,7 +2334,10 @@ def predict():
             event_type="prediction_fraud_blocked",
             identity=identity,
             application_id=application_id,
-            detail={"score": fraud_analysis["score"], "reasons": fraud_analysis["reasons"]},
+            detail={
+                "score": fraud_analysis["score"],
+                "reasons": fraud_analysis["reasons"],
+            },
             status_code=200,
             response_time_ms=(time.time() - t0) * 1000.0,
         )
@@ -2006,31 +2346,37 @@ def predict():
         notice = _adverse_action_notice(feature_row, [])
         notice["reasons"] = fraud_analysis["reasons"][:5]
 
-        return jsonify({
-            "tahmin": "REDDEDİLDİ",
-            "decision": "Rejected",
-            "risk_score": 1.0,
-            "onay_olasiligi": 0.0,
-            "red_olasiligi": 1.0,
-            "threshold": PRIMARY_THRESHOLD,
-            "model_version": FRAUD_FILTER_VERSION,
-            "model_routing": {"mode": "fraud_blocked", "model_used": "none"},
-            "application_id": application_id,
-            "basvuru_id": application_id,
-            "fraud_analysis": fraud_analysis,
-            "summary": FRAUD_SUMMARY,
-            "reasons": [{"text": r, "effect": "olumsuz"} for r in fraud_analysis["reasons"]],
-            "adverse_action_notice": notice,
-            "adverse_action": notice,
-            "aciklamalar": [
-                {"ozellik": "Fraud Detection", "etki_orani": 100.0, "mesaj": r} for r in fraud_analysis["reasons"]
-            ],
-        })
+        return jsonify(
+            {
+                "tahmin": "REDDEDİLDİ",
+                "decision": "Rejected",
+                "risk_score": 1.0,
+                "onay_olasiligi": 0.0,
+                "red_olasiligi": 1.0,
+                "threshold": PRIMARY_THRESHOLD,
+                "model_version": FRAUD_FILTER_VERSION,
+                "model_routing": {"mode": "fraud_blocked", "model_used": "none"},
+                "application_id": application_id,
+                "basvuru_id": application_id,
+                "fraud_analysis": fraud_analysis,
+                "summary": FRAUD_SUMMARY,
+                "reasons": [
+                    {"text": r, "effect": "olumsuz"} for r in fraud_analysis["reasons"]
+                ],
+                "adverse_action_notice": notice,
+                "adverse_action": notice,
+                "aciklamalar": [
+                    {"ozellik": "Fraud Detection", "etki_orani": 100.0, "mesaj": r}
+                    for r in fraud_analysis["reasons"]
+                ],
+            }
+        )
 
     # --- ML PREDICTION LAYER ---
     df = pd.DataFrame([feature_row])
-    
+
     from app.utils.data_utils import engineer_features
+
     df = engineer_features(df)
 
     result = router.route(df, route_key=route_key)
@@ -2038,13 +2384,17 @@ def predict():
     # SHAP explanation
     active_model = (
         CANARY_MODEL
-        if result.get("model_routing", {}).get("model_used") == "canary" and CANARY_MODEL
+        if result.get("model_routing", {}).get("model_used") == "canary"
+        and CANARY_MODEL
         else PRIMARY_MODEL
     )
     shap_features = _shap_top_features(active_model, df)
 
     application_id = _save_application(
-        identity, feature_row, data, route_key,
+        identity,
+        feature_row,
+        data,
+        route_key,
         decision=result["tahmin"],
         approval_probability=result["onay_olasiligi"],
         rejection_probability=result["red_olasiligi"],
@@ -2094,7 +2444,12 @@ def predict():
         "basvuru_id": application_id,
         "timestamp": utcnow().isoformat(),
         "fraud_analysis": fraud_analysis,
-        "summary": decision_summary(result["tahmin"] == "ONAYLANDI", result["red_olasiligi"], result["threshold"]),
+        "summary": decision_summary(
+            result["tahmin"] == "ONAYLANDI",
+            result["red_olasiligi"],
+            result["threshold"],
+        ),
+        "borderline": is_borderline(result["red_olasiligi"], result["threshold"]),
         "reasons": describe_factors(feature_row, shap_features),
     }
 
@@ -2114,6 +2469,7 @@ def predict():
 # EXPLANATION endpoint  (/explain/<id>)
 # ---------------------------------------------------------------------------
 
+
 @credit_bp.route("/explain/<int:application_id>")
 @jwt_required()
 def explain(application_id: int):
@@ -2131,7 +2487,11 @@ def explain(application_id: int):
         "model_version": app_record.model_version,
         "is_overridden": app_record.is_overridden,
         "final_decision": app_record.final_decision or app_record.decision,
-        "timestamp": app_record.decision_timestamp.isoformat() if app_record.decision_timestamp else None,
+        "timestamp": (
+            app_record.decision_timestamp.isoformat()
+            if app_record.decision_timestamp
+            else None
+        ),
     }
 
     shap_source = app_record.shap_values or []
@@ -2167,7 +2527,11 @@ def explain(application_id: int):
                 "feature": f.get("feature", ""),
                 "shap_value": f.get("contribution", 0.0),
                 "importance": abs(f.get("contribution", 0.0)),
-                "impact": "Pozitif" if f.get("contribution", 0.0) > 0 else ("Negatif" if f.get("contribution", 0.0) < 0 else "Nötr"),
+                "impact": (
+                    "Pozitif"
+                    if f.get("contribution", 0.0) > 0
+                    else ("Negatif" if f.get("contribution", 0.0) < 0 else "Nötr")
+                ),
             }
             for f in shap_source
         ]
@@ -2179,15 +2543,17 @@ def explain(application_id: int):
 # STATISTICS endpoint  (/istatistik)
 # ---------------------------------------------------------------------------
 
+
 @dashboard_bp.route("/istatistik")
 @jwt_required()
 @require_roles("analyst", "manager", "admin")
 def statistics():
+    visible = _visible_applications(_resolve_user(get_jwt_identity()))
     try:
-        total = Application.query.count()
-        approved = Application.query.filter_by(decision="ONAYLANDI").count()
-        rejected = Application.query.filter_by(decision="REDDEDİLDİ").count()
-        overridden = Application.query.filter_by(is_overridden=True).count()
+        total = visible.count()
+        approved = visible.filter_by(decision="ONAYLANDI").count()
+        rejected = visible.filter_by(decision="REDDEDİLDİ").count()
+        overridden = visible.filter_by(is_overridden=True).count()
     except Exception:
         total = _stats["total"]
         approved = _stats["approved"]
@@ -2197,38 +2563,41 @@ def statistics():
     approval_rate = f"{(approved / total * 100):.1f}%" if total else "0.0%"
     override_rate = f"{(overridden / total * 100):.1f}%" if total else "0.0%"
 
-    return jsonify({
-        "total_applications": total,
-        "approved": approved,
-        "rejected": rejected,
-        "overridden": overridden,
-        "model_info": {
-            "model_tipi": PRIMARY_META.get("model", "unknown"),
-            "threshold": PRIMARY_THRESHOLD,
-            "version": PRIMARY_META.get("version", "unknown"),
-            "auc": PRIMARY_META.get("metrics", {}).get("roc_auc"),
-        },
-        "application_stats": {
-            "total": total,
+    return jsonify(
+        {
+            "total_applications": total,
             "approved": approved,
             "rejected": rejected,
             "overridden": overridden,
-            "approval_rate": approval_rate,
-            "override_rate": override_rate,
-        },
-        "model_routing": {
-            "mode": router.mode,
-            "canary_percent": router.canary_percent,
-            "canary_loaded": CANARY_MODEL is not None,
-            "counters": router._counters,
-        },
-        "timestamp": utcnow().isoformat(),
-    })
+            "model_info": {
+                "model_tipi": PRIMARY_META.get("model", "unknown"),
+                "threshold": PRIMARY_THRESHOLD,
+                "version": PRIMARY_META.get("version", "unknown"),
+                "auc": PRIMARY_META.get("metrics", {}).get("roc_auc"),
+            },
+            "application_stats": {
+                "total": total,
+                "approved": approved,
+                "rejected": rejected,
+                "overridden": overridden,
+                "approval_rate": approval_rate,
+                "override_rate": override_rate,
+            },
+            "model_routing": {
+                "mode": router.mode,
+                "canary_percent": router.canary_percent,
+                "canary_loaded": CANARY_MODEL is not None,
+                "counters": router._counters,
+            },
+            "timestamp": utcnow().isoformat(),
+        }
+    )
 
 
 # ---------------------------------------------------------------------------
 # MANUAL OVERRIDE endpoint  (/override)
 # ---------------------------------------------------------------------------
+
 
 # ---------------------------------------------------------------------------
 # FRAUD STATS endpoint  (/api/v2/offers/fraud-stats)
@@ -2267,25 +2636,31 @@ def fraud_stats():
         },
         {
             "signal_type": "Model Routing",
-            "ratio": round(router.canary_percent / 100.0, 4) if router.canary_percent else 0.0,
+            "ratio": (
+                round(router.canary_percent / 100.0, 4)
+                if router.canary_percent
+                else 0.0
+            ),
             "description": f"Routing mode: {router.mode}. Canary yüklü: {'Evet' if CANARY_MODEL is not None else 'Hayır'}",
             "count": 0,
         },
     ]
 
-    return jsonify({
-        "status": "active",
-        "summary": {
-            "total_applications": total,
-            "approved": approved,
-            "rejected": rejected,
-            "overridden": overridden,
-            "approval_rate": f"{approval_ratio*100:.1f}%",
-            "override_rate": f"{override_ratio*100:.1f}%",
-        },
-        "fraud_signals": signals,
-        "timestamp": utcnow().isoformat(),
-    })
+    return jsonify(
+        {
+            "status": "active",
+            "summary": {
+                "total_applications": total,
+                "approved": approved,
+                "rejected": rejected,
+                "overridden": overridden,
+                "approval_rate": f"{approval_ratio*100:.1f}%",
+                "override_rate": f"{override_ratio*100:.1f}%",
+            },
+            "fraud_signals": signals,
+            "timestamp": utcnow().isoformat(),
+        }
+    )
 
 
 @compliance_bp.route("/override", methods=["POST"])
@@ -2312,7 +2687,8 @@ def manual_override():
         return jsonify({"error": "Application not found"}), 404
 
     original = app_record.decision
-    app_record.is_overridden = True
+    # Choosing the model's own decision confirms it instead of overriding it
+    app_record.is_overridden = new_decision != original
     app_record.final_decision = new_decision
     app_record.review_notes = reason
     app_record.reviewed_by_user_id = user.id
@@ -2322,7 +2698,9 @@ def manual_override():
     override = ManualOverride.query.filter_by(application_id=app_record.id).first()
     previous = override.new_decision if override else original
     if override is None:
-        override = ManualOverride(application_id=app_record.id, original_decision=original)
+        override = ManualOverride(
+            application_id=app_record.id, original_decision=original
+        )
         db.session.add(override)
     override.user_id = user.id
     override.user_role = user.role
@@ -2332,28 +2710,39 @@ def manual_override():
     override.override_timestamp = utcnow()
     override.ip_address = request.remote_addr
     db.session.commit()
-    _stats["overridden"] += 1
+    if app_record.is_overridden:
+        _stats["overridden"] += 1
 
     _write_audit_event(
-        event_type="manual_override",
+        event_type=(
+            "manual_override" if previous != new_decision else "decision_confirmed"
+        ),
         identity=identity,
         application_id=application_id,
-        detail={"original": original, "previous": previous, "new": new_decision, "reason": reason},
+        detail={
+            "original": original,
+            "previous": previous,
+            "new": new_decision,
+            "reason": reason,
+        },
         status_code=200,
     )
 
-    return jsonify({
-        "message": "Override applied successfully",
-        "application_id": application_id,
-        "original_decision": original,
-        "new_decision": new_decision,
-        "override_by": identity,
-    })
+    return jsonify(
+        {
+            "message": "Override applied successfully",
+            "application_id": application_id,
+            "original_decision": original,
+            "new_decision": new_decision,
+            "override_by": identity,
+        }
+    )
 
 
 # ---------------------------------------------------------------------------
 # FAIRNESS DAILY endpoint  (/fairness/daily)
 # ---------------------------------------------------------------------------
+
 
 @compliance_bp.route("/fairness/daily")
 @jwt_required()
@@ -2362,18 +2751,20 @@ def fairness_daily():
     from app.services.fairness_service import FairnessService
 
     summary = FairnessService.summarize_applications()
-    return jsonify({
-        "date": utcnow().date().isoformat(),
-        "status": summary["status"],
-        "sample_size": summary["sample_size"],
-        "min_sample_size": FairnessService.MIN_SAMPLE_SIZE,
-        "approval_rates": summary["approval_rates"],
-        "disparate_impact_ratio": summary["di_ratio"],
-        "passes_80_rule": summary["passes_80_rule"],
-        "alert_triggered": summary["alert_triggered"],
-        "alert_reason": "DI Ratio Alert" if summary["alert_triggered"] else "",
-        "recommendation": summary["recommendation"],
-    })
+    return jsonify(
+        {
+            "date": utcnow().date().isoformat(),
+            "status": summary["status"],
+            "sample_size": summary["sample_size"],
+            "min_sample_size": FairnessService.MIN_SAMPLE_SIZE,
+            "approval_rates": summary["approval_rates"],
+            "disparate_impact_ratio": summary["di_ratio"],
+            "passes_80_rule": summary["passes_80_rule"],
+            "alert_triggered": summary["alert_triggered"],
+            "alert_reason": "DI Ratio Alert" if summary["alert_triggered"] else "",
+            "recommendation": summary["recommendation"],
+        }
+    )
 
 
 # Removed database_models initialization
@@ -2385,22 +2776,20 @@ def fairness_daily():
 # Static files (index.html, application.html, etc.)
 # ---------------------------------------------------------------------------
 
+
 @health_bp.route("/")
 def index():
     return send_from_directory("static", "index_v2.html")
+
 
 @health_bp.route("/static/<path:filename>")
 def serve_static(filename):
     return send_from_directory("static", filename)
 
 
-
-
 # ---------------------------------------------------------------------------
 # Error handlers (registered via create_app() → register_error_handlers)
 # ---------------------------------------------------------------------------
-
-
 
 
 # @jwt.unauthorized_loader
@@ -2426,11 +2815,26 @@ def jwt_revoked_token(jwt_header, jwt_payload):
 # @app.before_request
 def add_request_context():
     setattr(request, "_request_start_ts", time.time())
-    setattr(request, "_request_id", request.headers.get("X-Request-ID") or str(uuid.uuid4()))
+    setattr(
+        request, "_request_id", request.headers.get("X-Request-ID") or str(uuid.uuid4())
+    )
 
     lower_path = request.path.lower()
-    restricted_exts = (".py", ".env", ".git", ".db", ".joblib", ".sqlite", ".log", ".ini", ".yaml", ".yml")
-    if any(lower_path.endswith(ext) or (ext + "/" in lower_path) for ext in restricted_exts):
+    restricted_exts = (
+        ".py",
+        ".env",
+        ".git",
+        ".db",
+        ".joblib",
+        ".sqlite",
+        ".log",
+        ".ini",
+        ".yaml",
+        ".yml",
+    )
+    if any(
+        lower_path.endswith(ext) or (ext + "/" in lower_path) for ext in restricted_exts
+    ):
         return jsonify({"error": "Access to requested resource is forbidden"}), 403
 
     if ENFORCE_JSON_REQUESTS and request.method in {"POST", "PUT", "PATCH"}:
@@ -2453,16 +2857,27 @@ def apply_response_hardening(resp):
         resp.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
         resp.headers["Cross-Origin-Opener-Policy"] = "same-origin"
         resp.headers["Cross-Origin-Resource-Policy"] = "cross-origin"
-        csp_default = "default-src 'self' https: data: blob: 'unsafe-inline' 'unsafe-eval'"
-        resp.headers["Content-Security-Policy"] = os.getenv("CONTENT_SECURITY_POLICY", csp_default)
+        csp_default = (
+            "default-src 'self' https: data: blob: 'unsafe-inline' 'unsafe-eval'"
+        )
+        resp.headers["Content-Security-Policy"] = os.getenv(
+            "CONTENT_SECURITY_POLICY", csp_default
+        )
         if IS_PRODUCTION:
-            resp.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+            resp.headers["Strict-Transport-Security"] = (
+                "max-age=31536000; includeSubDomains"
+            )
 
     if request.path.startswith("/auth/"):
         resp.headers["Cache-Control"] = "no-store"
 
-    elapsed_ms = (time.time() - getattr(request, "_request_start_ts", time.time())) * 1000.0
-    if request.path.startswith("/api/") or request.path in {"/degerlendir", "/override"}:
+    elapsed_ms = (
+        time.time() - getattr(request, "_request_start_ts", time.time())
+    ) * 1000.0
+    if request.path.startswith("/api/") or request.path in {
+        "/degerlendir",
+        "/override",
+    }:
         logger.info(
             "request id=%s method=%s path=%s status=%s latency_ms=%.2f ip=%s",
             getattr(request, "_request_id", "-"),
@@ -2493,11 +2908,14 @@ def dashboard_stats():
 
     approval_rate = (approved_apps / total_apps * 100) if total_apps > 0 else 0.0
 
-    total_volume = float(
+    total_volume = format_totals(
         visible.filter(final == "ONAYLANDI")
-        .with_entities(db.func.sum(Application.loan_amnt))
-        .scalar()
-        or 0.0
+        .with_entities(
+            Application.currency,
+            db.func.sum(Application.loan_amnt),
+            Application.currency_rate,
+        )
+        .group_by(Application.currency, Application.currency_rate)
     )
 
     # None when there is not enough data; never substitute a made-up score.
@@ -2507,41 +2925,58 @@ def dashboard_stats():
     since = datetime.combine(last_days[0], datetime.min.time())
     per_day = Counter_(
         created.date()
-        for (created,) in visible.filter(Application.created_at >= since).with_entities(Application.created_at)
+        for (created,) in visible.filter(Application.created_at >= since).with_entities(
+            Application.created_at
+        )
     )
 
     # Fetch recent evaluations (applications) instead of audit logs
     recent_apps = visible.order_by(Application.created_at.desc()).limit(5).all()
     logs_data = []
     for app_record in recent_apps:
-        score = app_record.risk_score if app_record.risk_score is not None else app_record.rejection_probability
-        logs_data.append({
-            "id": app_record.id,
-            "timestamp": app_record.created_at.strftime("%Y-%m-%d %H:%M") if app_record.created_at else "",
-            "action": "Değerlendirme",
-            "decision": app_record.final_decision or app_record.decision or "BİLİNMİYOR",
-            "risk_score": round(score, 2) if score is not None else "-",
-            "applicant_name": app_record.applicant_name or f"Müşteri #{app_record.id}",
-        })
-
-    return jsonify({
-        "total_applications": total_apps,
-        "approval_rate": round(approval_rate),
-        "total_volume": f"{total_volume:,.0f} $".replace(",", "."),
-        "di_score": di_score,
-        "recent_logs": logs_data,
-        "chart_data": {
-            "trend": {
-                "labels": [_WEEKDAYS_TR[day.weekday()] for day in last_days],
-                "data": [per_day.get(day, 0) for day in last_days]
-            },
-            "decisions": {
-                "approved": approved_apps,
-                "rejected": rejected_apps,
-                "pending": max(0, pending_apps)
+        score = (
+            app_record.risk_score
+            if app_record.risk_score is not None
+            else app_record.rejection_probability
+        )
+        logs_data.append(
+            {
+                "id": app_record.id,
+                "timestamp": (
+                    app_record.created_at.strftime("%Y-%m-%d %H:%M")
+                    if app_record.created_at
+                    else ""
+                ),
+                "action": "Değerlendirme",
+                "decision": app_record.final_decision
+                or app_record.decision
+                or "BİLİNMİYOR",
+                "risk_score": round(score, 2) if score is not None else "-",
+                "applicant_name": app_record.applicant_name
+                or f"Müşteri #{app_record.id}",
             }
+        )
+
+    return jsonify(
+        {
+            "total_applications": total_apps,
+            "approval_rate": round(approval_rate),
+            "total_volume": total_volume,
+            "di_score": di_score,
+            "recent_logs": logs_data,
+            "chart_data": {
+                "trend": {
+                    "labels": [_WEEKDAYS_TR[day.weekday()] for day in last_days],
+                    "data": [per_day.get(day, 0) for day in last_days],
+                },
+                "decisions": {
+                    "approved": approved_apps,
+                    "rejected": rejected_apps,
+                    "pending": max(0, pending_apps),
+                },
+            },
         }
-    })
+    )
 
 
 @dashboard_bp.route("/api/v2/monitoring/drift", methods=["GET"])
@@ -2549,6 +2984,7 @@ def dashboard_stats():
 def get_model_drift():
     """Returns population stability index (PSI) and feature-level drift metrics."""
     from app.services.drift_service import DriftService
+
     try:
         sample_window = request.args.get("window", default=500, type=int)
         sample_window = max(1, min(sample_window, 5000))
@@ -2564,48 +3000,58 @@ def get_model_drift():
 def recalculate_model_drift():
     """Forces fresh re-computation of drift analysis."""
     from app.services.drift_service import DriftService
+
     try:
         analysis = DriftService.analyze_drift(sample_window=500)
-        return jsonify({"message": "Drift metrics recalculated successfully", "data": analysis}), 200
+        return (
+            jsonify(
+                {"message": "Drift metrics recalculated successfully", "data": analysis}
+            ),
+            200,
+        )
     except Exception as exc:
         logger.exception("Error in recalculate_model_drift: %s", exc)
         return jsonify({"error": "Failed to recalculate drift"}), 500
+
 
 # ---------------------------------------------------------------------------
 # Entry point
 # ---------------------------------------------------------------------------
 
 
-
 # ============================================================================
 # MOVED FROM main.py
 # ============================================================================
 
-@credit_bp.route('/model-info')
+
+@credit_bp.route("/model-info")
 @jwt_required()
 def get_model_info():
     """Model metadata endpoint"""
     try:
         from app.ml.model_constants import PRODUCTION_META_PATH
         import json
-        
+
         meta = {}
         if os.path.exists(PRODUCTION_META_PATH):
-            with open(PRODUCTION_META_PATH, 'r') as f:
+            with open(PRODUCTION_META_PATH, "r") as f:
                 meta = json.load(f)
-                
-        return jsonify({
-            'status': 'ok',
-            'model_name': meta.get('model', 'FinWise Production Model'),
-            'version': meta.get('version', 'unknown'),
-            'trained_at': meta.get('created_at', 'unknown'),
-            'metrics': meta.get('metrics', {})
-        })
+
+        return jsonify(
+            {
+                "status": "ok",
+                "model_name": meta.get("model", "FinWise Production Model"),
+                "version": meta.get("version", "unknown"),
+                "trained_at": meta.get("created_at", "unknown"),
+                "metrics": meta.get("metrics", {}),
+            }
+        )
     except Exception:
         logger.exception("Model info could not be read")
-        return jsonify({'error': 'Model info unavailable'}), 500
+        return jsonify({"error": "Model info unavailable"}), 500
 
-@credit_bp.route('/admin/reload-model', methods=["POST"])
+
+@credit_bp.route("/admin/reload-model", methods=["POST"])
 @jwt_required()
 @require_roles("admin")
 def reload_model_admin():
@@ -2621,56 +3067,26 @@ def reload_model_admin():
                 PRODUCTION_THRESHOLD_PATH, float(meta.get("threshold", 0.5))
             )
             PRIMARY_MODEL, PRIMARY_META, PRIMARY_THRESHOLD = model, meta, threshold
-            return jsonify({'status': 'Model reloaded successfully'})
-        return jsonify({'error': 'Model file not found'}), 404
+            return jsonify({"status": "Model reloaded successfully"})
+        return jsonify({"error": "Model file not found"}), 404
     except Exception:
         logger.exception("Model reload failed")
-        return jsonify({'error': 'Model reload failed'}), 500
-
-@credit_bp.route('/api/findeks/fetch', methods=["POST"])
-@jwt_required()
-def findeks_fetch():
-    """Simulate fetching credit history from Findeks via TCKN."""
-    data = request.get_json(silent=True) or {}
-    tckn = data.get('tckn', '')
-    if not (isinstance(tckn, str) and tckn.isdigit() and len(tckn) == 11):
-        return jsonify({'error': 'Gecerli bir 11 haneli TCKN giriniz.'}), 400
-    
-    import random
-    random.seed(tckn)
-    last_digit = int(str(tckn)[-1])
-    
-    if last_digit in [0, 2]:
-        hist_length = random.randint(5, 20)
-        default = 'N'
-    elif last_digit in [4, 6]:
-        hist_length = random.randint(1, 4)
-        default = 'Y' if random.random() > 0.7 else 'N'
-    else:
-        hist_length = random.randint(2, 10)
-        default = 'Y' if random.random() > 0.9 else 'N'
-        
-    return jsonify({
-        'tckn': tckn, 
-        'cb_person_cred_hist_length': hist_length,
-        'cb_person_default_on_file': default, 
-        'credit_score': random.randint(800, 1900)
-    })
-
+        return jsonify({"error": "Model reload failed"}), 500
 
 
 _app_configured = False
+
 
 def create_app(app_instance=None):
     """
     Application factory that configures the Flask app with all extensions,
     error handlers, JWT callbacks, blueprints, and database initialization.
-    
+
     If app_instance is None, uses the module-level ``app`` object.
     """
     global _app_configured
     _app = app_instance or app
-    
+
     if _app_configured:
         return _app
 
@@ -2689,7 +3105,9 @@ def create_app(app_instance=None):
     _app.config["JWT_ACCESS_TOKEN_EXPIRES"] = timedelta(
         seconds=int(os.getenv("JWT_ACCESS_TOKEN_EXPIRES", "43200") or 43200)
     )
-    _app.config["MAX_CONTENT_LENGTH"] = int(os.getenv("MAX_CONTENT_LENGTH", "1048576") or 1048576)
+    _app.config["MAX_CONTENT_LENGTH"] = int(
+        os.getenv("MAX_CONTENT_LENGTH", "1048576") or 1048576
+    )
     _app.config["SECRET_KEY"] = os.environ["SECRET_KEY"].strip()
     _app.config["SWAGGER"] = {
         "title": "FinWise ML Platform API",
@@ -2715,6 +3133,7 @@ def create_app(app_instance=None):
 
     # --- Error Handlers (from app/utils/error_handlers.py) ---
     from app.utils.error_handlers import register_error_handlers
+
     register_error_handlers(_app)
 
     # --- Register Blueprints ---
@@ -2739,7 +3158,7 @@ def create_app(app_instance=None):
                     required,
                     existing,
                 )
-            
+
             # Ensure audit_logs has all required columns in SQLite
             if "audit_logs" in existing:
                 col_names = {c["name"] for c in inspector.get_columns("audit_logs")}
@@ -2753,18 +3172,40 @@ def create_app(app_instance=None):
                     ("reason", "TEXT"),
                 ]
                 from sqlalchemy import text
+
                 with db.engine.connect() as conn:
                     for col, col_type in missing_cols:
                         if col not in col_names:
-                            conn.execute(text(f"ALTER TABLE audit_logs ADD COLUMN {col} {col_type}"))
+                            conn.execute(
+                                text(
+                                    f"ALTER TABLE audit_logs ADD COLUMN {col} {col_type}"
+                                )
+                            )
+                    conn.commit()
+
+            # Local databases created before lira support
+            if "applications" in existing and not IS_PRODUCTION:
+                col_names = {c["name"] for c in inspector.get_columns("applications")}
+                with db.engine.connect() as conn:
+                    for col, col_type in (
+                        ("currency", "VARCHAR(3)"),
+                        ("currency_rate", "FLOAT"),
+                    ):
+                        if col not in col_names:
+                            conn.execute(
+                                text(
+                                    f"ALTER TABLE applications ADD COLUMN {col} {col_type}"
+                                )
+                            )
                     conn.commit()
         except Exception as e:
             logger.error("Error checking/migrating DB schema: %s", e)
 
         # Auto-train NLP model on startup if local mode is active (runs inside app context)
         try:
-            if os.getenv('AI_ASSISTANT_PROVIDER', '').strip().lower() == 'local':
+            if os.getenv("AI_ASSISTANT_PROVIDER", "").strip().lower() == "local":
                 from train_local_nlp import train_and_save
+
                 train_and_save()
                 logger.info("Local NLP model auto-trained from DB data")
         except Exception as _exc:
@@ -2786,7 +3227,9 @@ if __name__ == "__main__":
     print("FinWise Credit Risk API v2 - Secure Server")
     print("=" * 60)
     print(f"  Primary model  : {PRODUCTION_MODEL_PATH}")
-    print(f"  Canary model   : {CANARY_MODEL_PATH} ({'loaded' if CANARY_MODEL else 'NOT FOUND'})")
+    print(
+        f"  Canary model   : {CANARY_MODEL_PATH} ({'loaded' if CANARY_MODEL else 'NOT FOUND'})"
+    )
     print(f"  Routing mode   : {router.mode} (canary {router.canary_percent}%)")
     if SHAP_AVAILABLE is True:
         shap_state = "enabled"
@@ -2796,11 +3239,11 @@ if __name__ == "__main__":
         shap_state = "on-demand"
     print(f"  SHAP           : {shap_state}")
     print(f"  Prometheus     : {'enabled' if PROM_AVAILABLE else 'disabled'}")
-    print(f"\n  Health  : http://127.0.0.1:5000/health")
-    print(f"  Startup : http://127.0.0.1:5000/health/startup")
-    print(f"  Metrics : http://127.0.0.1:5000/metrics")
-    print(f"  Login   : POST http://127.0.0.1:5000/auth/login")
-    print(f"  Predict : POST http://127.0.0.1:5000/degerlendir")
+    print("\n  Health  : http://127.0.0.1:5000/health")
+    print("  Startup : http://127.0.0.1:5000/health/startup")
+    print("  Metrics : http://127.0.0.1:5000/metrics")
+    print("  Login   : POST http://127.0.0.1:5000/auth/login")
+    print("  Predict : POST http://127.0.0.1:5000/degerlendir")
     print("\nCtrl+C to stop\n")
 
     host = os.getenv("HOST", "127.0.0.1")
@@ -2808,9 +3251,9 @@ if __name__ == "__main__":
 
     try:
         from waitress import serve
+
         print(f"Serving via Waitress on http://{host}:{port}")
         serve(app, host=host, port=port, threads=4)
     except ImportError:
         print(f"Waitress not found - using Flask dev server on http://{host}:{port}")
         app.run(host=host, port=port, debug=False, threaded=True, use_reloader=False)
-

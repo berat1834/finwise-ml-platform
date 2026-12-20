@@ -1,13 +1,15 @@
 "use client";
 
 import React, { useCallback, useEffect, useState, useSyncExternalStore } from "react";
-import { CreditCard, ShieldCheck, TrendingUp, DollarSign, LogOut, Loader2, Moon, Sun, History, RefreshCw, X } from "lucide-react";
+import { CreditCard, ShieldCheck, TrendingUp, Wallet, LogOut, Loader2, Moon, Sun, History, RefreshCw, X } from "lucide-react";
 import { getApplicationsHistory, getDashboardStats, getHealth, getUserProfile, login } from "@/lib/api";
-import { formatPercent } from "@/lib/labels";
+import { asCurrency, formatMoney } from "@/lib/currency";
+import { formatPercent, formatRisk } from "@/lib/labels";
 import { Application, DashboardStats } from "@/types";
 import ApplicationForm from "@/components/ApplicationForm";
 import ModelAnalysisView from "@/components/views/ModelAnalysisView";
 import DataMiningView from "@/components/views/DataMiningView";
+import AdminView from "@/components/views/AdminView";
 import ReportsView from "@/components/views/ReportsView";
 import SettingsView from "@/components/views/SettingsView";
 import { useTheme } from "next-themes";
@@ -20,18 +22,22 @@ const TABS = [
   { id: "model", label: "Model Sağlığı" },
   { id: "reports", label: "Raporlar" },
   { id: "settings", label: "Ayarlar" },
+  { id: "admin", label: "Yönetim" },
 ] as const;
 type TabId = (typeof TABS)[number]["id"];
 
 const emptySubscribe = () => () => {};
 
 export default function Dashboard() {
-  const { username: authUsername, isAuthenticated, login: authLogin, logout, initialize, setUser } = useAuthStore();
+  const { username: authUsername, role, isAuthenticated, login: authLogin, logout, initialize, setUser } = useAuthStore();
   const { theme, setTheme } = useTheme();
   const mounted = useSyncExternalStore(emptySubscribe, () => true, () => false);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
   const [activeTab, setActiveTab] = useState<TabId>("dashboard");
+  // Display only; the backend checks the role on every request
+  const isAdmin = role === "admin";
+  const tabs = TABS.filter((tab) => tab.id !== "admin" || isAdmin);
   
   // Login State
   const [authView, setAuthView] = useState<'login' | 'register'>('login');
@@ -144,7 +150,7 @@ export default function Dashboard() {
             <span className="text-2xl font-heading font-bold text-slate-800 dark:text-white tracking-tight">FinWise<span className="text-brand-500">ML</span></span>
           </div>
 
-          <p className="text-center text-sm text-slate-600 dark:text-slate-300 mb-5">Kredi başvurularının riskini tahmin eden ve nedenlerini açıklayan eğitim amaçlı bir uygulama.</p>
+          <p className="text-center text-sm text-slate-600 dark:text-slate-300 mb-5">Bankaya başvurmadan önce kredi onay durumunuzu ve risk oranınızı öğrenin. Eğitim amaçlı bir uygulamadır.</p>
 
           <h1 className="text-center text-lg font-semibold text-slate-700 dark:text-slate-200 mb-6">
             {authView === 'login' ? 'Hesabınıza giriş yapın' : 'Yeni hesap oluşturun'}
@@ -198,7 +204,7 @@ export default function Dashboard() {
         </div>
 
         <nav aria-label="Ana menü" className="hidden md:flex items-center gap-1 text-sm font-medium">
-          {TABS.map((tab) => <TabButton key={tab.id} label={tab.label} active={activeTab === tab.id} onClick={() => setActiveTab(tab.id)} />)}
+          {tabs.map((tab) => <TabButton key={tab.id} label={tab.label} active={activeTab === tab.id} onClick={() => setActiveTab(tab.id)} />)}
         </nav>
 
         <div className="flex items-center gap-2">
@@ -224,8 +230,9 @@ export default function Dashboard() {
           <div className="flex items-center gap-3 pl-3 border-l border-slate-200 dark:border-dark-700">
             <div className="text-right hidden sm:block">
               <p className="text-sm font-medium text-slate-700 dark:text-slate-200">{authUsername || "Kullanıcı"}</p>
+              {isAdmin && <p className="text-xs font-semibold text-brand-700 dark:text-brand-300">Yönetici</p>}
             </div>
-            <button onClick={logout} className="w-9 h-9 rounded-full bg-red-100 dark:bg-red-900/30 flex items-center justify-center text-red-600 font-bold border border-red-200 dark:border-red-800 hover:bg-red-200 transition-colors" title="Çıkış Yap" aria-label="Oturumu kapat">
+            <button onClick={() => { setActiveTab("dashboard"); logout(); }} className="w-9 h-9 rounded-full bg-red-100 dark:bg-red-900/30 flex items-center justify-center text-red-600 font-bold border border-red-200 dark:border-red-800 hover:bg-red-200 transition-colors" title="Çıkış Yap" aria-label="Oturumu kapat">
               <LogOut size={16} />
             </button>
           </div>
@@ -233,7 +240,7 @@ export default function Dashboard() {
       </header>
 
       <nav aria-label="Mobil menü" className="md:hidden sticky top-16 z-20 flex overflow-x-auto gap-1 px-3 py-2 text-sm font-medium bg-white dark:bg-dark-800 border-b border-slate-200 dark:border-dark-700 print:hidden">
-        {TABS.map((tab) => <TabButton key={tab.id} label={tab.label} active={activeTab === tab.id} onClick={() => setActiveTab(tab.id)} />)}
+        {tabs.map((tab) => <TabButton key={tab.id} label={tab.label} active={activeTab === tab.id} onClick={() => setActiveTab(tab.id)} />)}
       </nav>
 
       {/* Main Content */}
@@ -248,9 +255,9 @@ export default function Dashboard() {
         {activeTab === 'dashboard' && (
           <>
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 print:hidden">
-              <StatCard title="Toplam başvuru" value={dashboardStats ? String(dashboardStats.total_applications) : "—"} hint="Şimdiye kadar değerlendirilen" icon={<CreditCard className="text-brand-600" size={20} />} />
+              <StatCard title="Toplam başvuru" value={dashboardStats ? String(dashboardStats.total_applications) : "—"} hint={isAdmin ? "Tüm kullanıcıların" : "Sizin değerlendirdikleriniz"} icon={<CreditCard className="text-brand-600" size={20} />} />
               <StatCard title="Onay oranı" value={dashboardStats?.total_applications ? `%${dashboardStats.approval_rate}` : "—"} hint="Uygun bulunan başvuruların payı" icon={<TrendingUp className="text-emerald-600" size={20} />} />
-              <StatCard title="Onaylanan tutar" value={dashboardStats?.total_volume ?? "—"} hint="Uygun bulunan kredilerin toplamı" icon={<DollarSign className="text-brand-600" size={20} />} />
+              <StatCard title="Onaylanan tutar" value={dashboardStats?.total_volume ?? "—"} hint="Uygun bulunan kredilerin toplamı" icon={<Wallet className="text-brand-600" size={20} />} />
               <StatCard
                 title="Gelir grupları arası eşitlik"
                 value={typeof dashboardStats?.di_score === "number" ? formatPercent(dashboardStats.di_score) : "Veri az"}
@@ -265,6 +272,7 @@ export default function Dashboard() {
         )}
         {activeTab === 'mining' && <DataMiningView />}
         {activeTab === 'model' && <ModelAnalysisView />}
+        {activeTab === 'admin' && isAdmin && <AdminView onChanged={fetchData} />}
         {activeTab === 'reports' && <ReportsView />}
         {activeTab === 'settings' && <SettingsView />}
 
@@ -318,7 +326,7 @@ export default function Dashboard() {
                               {app.decision === 'Approved' ? 'Uygun' : 'Uygun değil'}
                             </span>
                           </p>
-                          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{app.created_at ? `${new Date(`${app.created_at}Z`).toLocaleDateString('tr-TR')} · ` : ''}{app.loan_amnt?.toLocaleString('tr-TR')} $ · Risk {formatPercent(app.risk_score ?? 0)}</p>
+                          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{app.created_at ? `${new Date(`${app.created_at}Z`).toLocaleDateString('tr-TR')} · ` : ''}{formatMoney(app.loan_amnt ?? 0, asCurrency(app.currency))} · Risk {formatRisk(app.risk_score ?? 0)}</p>
                         </div>
                       </div>
                     </button>

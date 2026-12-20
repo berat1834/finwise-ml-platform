@@ -9,6 +9,8 @@ from datetime import datetime
 from pathlib import Path
 from xml.sax.saxutils import escape
 
+from app.services.currency import format_entered
+
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.lib import colors
@@ -20,7 +22,6 @@ from reportlab.platypus import (
     Spacer,
     Table,
     TableStyle,
-    KeepTogether,
     HRFlowable,
 )
 
@@ -29,7 +30,9 @@ _FONT_DIR = Path(__file__).resolve().parent.parent / "assets" / "fonts"
 FONT, FONT_BOLD = "DejaVuSans", "DejaVuSans-Bold"
 for _name in (FONT, FONT_BOLD):
     pdfmetrics.registerFont(TTFont(_name, str(_FONT_DIR / f"{_name}.ttf")))
-pdfmetrics.registerFontFamily(FONT, normal=FONT, bold=FONT_BOLD, italic=FONT, boldItalic=FONT_BOLD)
+pdfmetrics.registerFontFamily(
+    FONT, normal=FONT, bold=FONT_BOLD, italic=FONT, boldItalic=FONT_BOLD
+)
 
 
 def generate_credit_report_pdf(app_record, analyst_user=None, di_ratio=None) -> bytes:
@@ -51,11 +54,11 @@ def generate_credit_report_pdf(app_record, analyst_user=None, di_ratio=None) -> 
 
     # Custom styles
     primary_color = colors.HexColor("#0f172a")  # Slate 900
-    brand_blue = colors.HexColor("#2563eb")     # Blue 600
+    brand_blue = colors.HexColor("#2563eb")  # Blue 600
     emerald_green = colors.HexColor("#059669")  # Emerald 600
-    danger_red = colors.HexColor("#dc2626")     # Red 600
-    card_bg = colors.HexColor("#f8fafc")        # Slate 50
-    border_color = colors.HexColor("#e2e8f0")   # Slate 200
+    danger_red = colors.HexColor("#dc2626")  # Red 600
+    card_bg = colors.HexColor("#f8fafc")  # Slate 50
+    border_color = colors.HexColor("#e2e8f0")  # Slate 200
 
     title_style = ParagraphStyle(
         "ReportTitle",
@@ -123,42 +126,96 @@ def generate_credit_report_pdf(app_record, analyst_user=None, di_ratio=None) -> 
     now_str = datetime.utcnow().strftime("%d.%m.%Y %H:%M:%S UTC")
     header_data = [
         [
-            Paragraph("<b>FINWISE CREDIT RISK ANALYTICS</b><br/><font size='8' color='#64748b'>Yapay Zeka Destekli Kredi Tahsis Karar Raporu</font>", body_style),
-            Paragraph(f"<b>Rapor No:</b> FW-{app_record.id:06d}<br/><b>Tarih:</b> {now_str}", subtitle_style),
+            Paragraph(
+                "<b>FINWISE CREDIT RISK ANALYTICS</b><br/><font size='8' color='#64748b'>Yapay Zeka Destekli Kredi Tahsis Karar Raporu</font>",
+                body_style,
+            ),
+            Paragraph(
+                f"<b>Rapor No:</b> FW-{app_record.id:06d}<br/><b>Tarih:</b> {now_str}",
+                subtitle_style,
+            ),
         ]
     ]
     t_header = Table(header_data, colWidths=[340, 180])
-    t_header.setStyle(TableStyle([
-        ("VALIGN", (0, 0), (-1, -1), "TOP"),
-        ("ALIGN", (1, 0), (1, 0), "RIGHT"),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
-    ]))
+    t_header.setStyle(
+        TableStyle(
+            [
+                ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                ("ALIGN", (1, 0), (1, 0), "RIGHT"),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+            ]
+        )
+    )
     story.append(t_header)
-    story.append(HRFlowable(width="100%", thickness=1.5, color=brand_blue, spaceBefore=4, spaceAfter=14))
+    story.append(
+        HRFlowable(
+            width="100%", thickness=1.5, color=brand_blue, spaceBefore=4, spaceAfter=14
+        )
+    )
 
     # 2. Executive Decision Banner
-    decision_val = (app_record.final_decision or app_record.decision or "BILINMIYOR").upper()
+    decision_val = (
+        app_record.final_decision or app_record.decision or "BILINMIYOR"
+    ).upper()
     is_approved = decision_val in ("ONAYLANDI", "APPROVED")
-    decision_text = "KREDİ BAŞVURUSU ONAYLANDI" if is_approved else "KREDİ BAŞVURUSU REDDEDİLDİ"
-    badge_p = Paragraph(f"<b>{decision_text}</b>", badge_approved if is_approved else badge_rejected)
+    decision_text = (
+        "KREDİ BAŞVURUSU ONAYLANDI" if is_approved else "KREDİ BAŞVURUSU REDDEDİLDİ"
+    )
+    badge_p = Paragraph(
+        f"<b>{decision_text}</b>", badge_approved if is_approved else badge_rejected
+    )
 
-    risk_pct = round((app_record.risk_score or app_record.rejection_probability or 0.0) * 100.0, 1)
-    approval_pct = round((app_record.approval_probability or (1.0 - (app_record.rejection_probability or 0.0))) * 100.0, 1)
+    risk_pct = round(
+        (app_record.risk_score or app_record.rejection_probability or 0.0) * 100.0, 1
+    )
+    approval_pct = round(
+        (
+            app_record.approval_probability
+            or (1.0 - (app_record.rejection_probability or 0.0))
+        )
+        * 100.0,
+        1,
+    )
 
     banner_data = [
         [
             badge_p,
-            Paragraph(f"<b>Risk Skoru:</b> %{risk_pct}<br/><b>Onay Olasılığı:</b> %{approval_pct}", body_style),
-            Paragraph(f"<b>Model:</b> {app_record.model_version or 'XGBoost v2'}<br/><b>Eşik (Threshold):</b> {app_record.threshold_used or 0.50}", body_style),
+            Paragraph(
+                f"<b>Risk Skoru:</b> %{risk_pct}<br/><b>Onay Olasılığı:</b> %{approval_pct}",
+                body_style,
+            ),
+            Paragraph(
+                f"<b>Model:</b> {app_record.model_version or 'XGBoost v2'}<br/><b>Eşik (Threshold):</b> {app_record.threshold_used or 0.50}",
+                body_style,
+            ),
         ]
     ]
     t_banner = Table(banner_data, colWidths=[200, 160, 160])
-    t_banner.setStyle(TableStyle([
-        ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#ecfdf5") if is_approved else colors.HexColor("#fef2f2")),
-        ("BOX", (0, 0), (-1, -1), 1, emerald_green if is_approved else danger_red),
-        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-        ("PADDING", (0, 0), (-1, -1), 8),
-    ]))
+    t_banner.setStyle(
+        TableStyle(
+            [
+                (
+                    "BACKGROUND",
+                    (0, 0),
+                    (-1, -1),
+                    (
+                        colors.HexColor("#ecfdf5")
+                        if is_approved
+                        else colors.HexColor("#fef2f2")
+                    ),
+                ),
+                (
+                    "BOX",
+                    (0, 0),
+                    (-1, -1),
+                    1,
+                    emerald_green if is_approved else danger_red,
+                ),
+                ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                ("PADDING", (0, 0), (-1, -1), 8),
+            ]
+        )
+    )
     story.append(t_banner)
     story.append(Spacer(1, 14))
 
@@ -172,7 +229,12 @@ def generate_credit_report_pdf(app_record, analyst_user=None, di_ratio=None) -> 
         "HOMEIMPROVEMENT": "Konut Tadilat",
         "DEBTCONSOLIDATION": "Borç Kapatma",
     }
-    home_map = {"RENT": "Kiracı", "OWN": "Ev Sahibi", "MORTGAGE": "İpotekli", "OTHER": "Diğer"}
+    home_map = {
+        "RENT": "Kiracı",
+        "OWN": "Ev Sahibi",
+        "MORTGAGE": "İpotekli",
+        "OTHER": "Diğer",
+    }
 
     applicant_display = app_record.applicant_name or f"Müşteri #{app_record.id}"
     customer_info = [
@@ -180,23 +242,32 @@ def generate_credit_report_pdf(app_record, analyst_user=None, di_ratio=None) -> 
             Paragraph("<b>Başvuru Sahibi:</b>", body_style),
             Paragraph(str(applicant_display), bold_style),
             Paragraph("<b>Talep Edilen Kredi:</b>", body_style),
-            Paragraph(f"{app_record.loan_amnt:,.0f} USD", bold_style),
+            Paragraph(format_entered(app_record, "loan_amnt"), bold_style),
         ],
         [
             Paragraph("<b>Müşteri / TCKN No:</b>", body_style),
-            Paragraph(str(app_record.applicant_id or f"M-{app_record.id:05d}"), body_style),
+            Paragraph(
+                str(app_record.applicant_id or f"M-{app_record.id:05d}"), body_style
+            ),
             Paragraph("<b>Kredi Amacı:</b>", body_style),
-            Paragraph(intent_map.get(str(app_record.loan_intent).upper(), str(app_record.loan_intent)), body_style),
+            Paragraph(
+                intent_map.get(
+                    str(app_record.loan_intent).upper(), str(app_record.loan_intent)
+                ),
+                body_style,
+            ),
         ],
         [
             Paragraph("<b>Yıllık Gelir:</b>", body_style),
-            Paragraph(f"{app_record.person_income:,.0f} USD", body_style),
+            Paragraph(format_entered(app_record, "person_income"), body_style),
             Paragraph("<b>Faiz Oranı:</b>", body_style),
             Paragraph(f"%{app_record.loan_int_rate or 0.0:.2f}", body_style),
         ],
         [
             Paragraph("<b>Kredi / Gelir:</b>", body_style),
-            Paragraph(f"%{(app_record.loan_percent_income or 0.0) * 100:.1f}", body_style),
+            Paragraph(
+                f"%{(app_record.loan_percent_income or 0.0) * 100:.1f}", body_style
+            ),
             Paragraph("<b>Yaş:</b>", body_style),
             Paragraph(str(app_record.person_age), body_style),
         ],
@@ -204,31 +275,50 @@ def generate_credit_report_pdf(app_record, analyst_user=None, di_ratio=None) -> 
             Paragraph("<b>Çalışma Süresi:</b>", body_style),
             Paragraph(f"{app_record.person_emp_length or 0} Yıl", body_style),
             Paragraph("<b>Ödenmemiş Borç:</b>", body_style),
-            Paragraph("Var" if app_record.cb_person_default_on_file == "Y" else "Yok", bold_style),
+            Paragraph(
+                "Var" if app_record.cb_person_default_on_file == "Y" else "Yok",
+                bold_style,
+            ),
         ],
         [
             Paragraph("<b>Konut Durumu:</b>", body_style),
-            Paragraph(home_map.get(str(app_record.person_home_ownership).upper(), str(app_record.person_home_ownership)), body_style),
+            Paragraph(
+                home_map.get(
+                    str(app_record.person_home_ownership).upper(),
+                    str(app_record.person_home_ownership),
+                ),
+                body_style,
+            ),
             Paragraph("<b>Kredi Geçmişi:</b>", body_style),
             Paragraph(f"{app_record.cb_person_cred_hist_length or 0} Yıl", body_style),
         ],
     ]
     t_cust = Table(customer_info, colWidths=[120, 140, 120, 140])
-    t_cust.setStyle(TableStyle([
-        ("BACKGROUND", (0, 0), (-1, -1), card_bg),
-        ("BOX", (0, 0), (-1, -1), 0.5, border_color),
-        ("INNERGRID", (0, 0), (-1, -1), 0.5, border_color),
-        ("PADDING", (0, 0), (-1, -1), 5),
-        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-    ]))
+    t_cust.setStyle(
+        TableStyle(
+            [
+                ("BACKGROUND", (0, 0), (-1, -1), card_bg),
+                ("BOX", (0, 0), (-1, -1), 0.5, border_color),
+                ("INNERGRID", (0, 0), (-1, -1), 0.5, border_color),
+                ("PADDING", (0, 0), (-1, -1), 5),
+                ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+            ]
+        )
+    )
     story.append(t_cust)
     story.append(Spacer(1, 14))
 
     # 4. SHAP Feature Attribution
-    shap_data = app_record.shap_values if isinstance(app_record.shap_values, list) else []
+    shap_data = (
+        app_record.shap_values if isinstance(app_record.shap_values, list) else []
+    )
     is_shap = bool(shap_data) and all(i.get("method") == "shap" for i in shap_data)
     factor_title = "SHAP" if is_shap else "Kural Tabanlı Yaklaşık Açıklama"
-    story.append(Paragraph(f"2. Kararla İlişkili Öne Çıkan Faktörler ({factor_title})", section_heading))
+    story.append(
+        Paragraph(
+            f"2. Kararla İlişkili Öne Çıkan Faktörler ({factor_title})", section_heading
+        )
+    )
     feature_labels = {
         "loan_percent_income": "Kredinin Gelire Oranı",
         "loan_int_rate": "Uygulanan Faiz Oranı",
@@ -244,7 +334,10 @@ def generate_credit_report_pdf(app_record, analyst_user=None, di_ratio=None) -> 
     shap_rows = [
         [
             Paragraph("<b>Öznitelik (Faktör)</b>", bold_style),
-            Paragraph("<b>Model Katkısı (SHAP)</b>" if is_shap else "<b>Yaklaşık Etki</b>", bold_style),
+            Paragraph(
+                "<b>Model Katkısı (SHAP)</b>" if is_shap else "<b>Yaklaşık Etki</b>",
+                bold_style,
+            ),
             Paragraph("<b>Karara Etki Yönü</b>", bold_style),
         ]
     ]
@@ -254,37 +347,54 @@ def generate_credit_report_pdf(app_record, analyst_user=None, di_ratio=None) -> 
             fname = item.get("feature", "")
             contrib = float(item.get("contribution", 0.0))
             flabel = str(feature_labels.get(fname, fname) or fname)
-            impact = "Riski Düşürücü (Olumlu)" if contrib < 0 else "Riski Artırıcı (Olumsuz)"
+            impact = (
+                "Riski Düşürücü (Olumlu)" if contrib < 0 else "Riski Artırıcı (Olumsuz)"
+            )
             color_tag = emerald_green if contrib < 0 else danger_red
-            shap_rows.append([
-                Paragraph(flabel, body_style),
-                Paragraph(f"{contrib:+.4f}", body_style),
-                Paragraph(f"<font color='{color_tag.hexval()}'><b>{impact}</b></font>", body_style),
-            ])
+            shap_rows.append(
+                [
+                    Paragraph(flabel, body_style),
+                    Paragraph(f"{contrib:+.4f}", body_style),
+                    Paragraph(
+                        f"<font color='{color_tag.hexval()}'><b>{impact}</b></font>",
+                        body_style,
+                    ),
+                ]
+            )
     else:
         # Fraud rejections have reasons instead of model factors
         for reason in app_record.adverse_action_reasons or ["Açıklama verisi yok"]:
-            shap_rows.append([
-                Paragraph(escape(str(reason)), body_style),
-                Paragraph("-", body_style),
-                Paragraph("-", body_style),
-            ])
+            shap_rows.append(
+                [
+                    Paragraph(escape(str(reason)), body_style),
+                    Paragraph("-", body_style),
+                    Paragraph("-", body_style),
+                ]
+            )
 
     t_shap = Table(shap_rows, colWidths=[240, 130, 150])
-    t_shap.setStyle(TableStyle([
-        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#f1f5f9")),
-        ("BOX", (0, 0), (-1, -1), 0.5, border_color),
-        ("INNERGRID", (0, 0), (-1, -1), 0.5, border_color),
-        ("PADDING", (0, 0), (-1, -1), 5),
-    ]))
+    t_shap.setStyle(
+        TableStyle(
+            [
+                ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#f1f5f9")),
+                ("BOX", (0, 0), (-1, -1), 0.5, border_color),
+                ("INNERGRID", (0, 0), (-1, -1), 0.5, border_color),
+                ("PADDING", (0, 0), (-1, -1), 5),
+            ]
+        )
+    )
     story.append(t_shap)
     story.append(Spacer(1, 14))
 
     # 5. Governance, Adverse Action & Sign-off
-    story.append(Paragraph("3. Regülasyon Uyumu ve Kredi Komitesi Parafı", section_heading))
+    story.append(
+        Paragraph("3. Regülasyon Uyumu ve Kredi Komitesi Parafı", section_heading)
+    )
 
     analyst_name = analyst_user.username if analyst_user else "Sistem Analisti"
-    hash_payload = f"{app_record.id}-{app_record.decision}-{app_record.loan_amnt}-{now_str}"
+    hash_payload = (
+        f"{app_record.id}-{app_record.decision}-{app_record.loan_amnt}-{now_str}"
+    )
     verification_hash = hashlib.sha256(hash_payload.encode()).hexdigest()[:16].upper()
 
     if di_ratio is None:
@@ -308,12 +418,16 @@ def generate_credit_report_pdf(app_record, analyst_user=None, di_ratio=None) -> 
         ],
     ]
     t_sign = Table(sign_data, colWidths=[120, 140, 120, 140])
-    t_sign.setStyle(TableStyle([
-        ("BACKGROUND", (0, 0), (-1, -1), card_bg),
-        ("BOX", (0, 0), (-1, -1), 0.5, border_color),
-        ("INNERGRID", (0, 0), (-1, -1), 0.5, border_color),
-        ("PADDING", (0, 0), (-1, -1), 6),
-    ]))
+    t_sign.setStyle(
+        TableStyle(
+            [
+                ("BACKGROUND", (0, 0), (-1, -1), card_bg),
+                ("BOX", (0, 0), (-1, -1), 0.5, border_color),
+                ("INNERGRID", (0, 0), (-1, -1), 0.5, border_color),
+                ("PADDING", (0, 0), (-1, -1), 6),
+            ]
+        )
+    )
     story.append(t_sign)
     story.append(Spacer(1, 14))
 

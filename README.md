@@ -63,16 +63,43 @@ Eğitilen modelimiz test verisi üzerinde şu sonuçlara ulaşmıştır:
 
 | Metrik | Değer |
 | :--- | :--- |
-| **Accuracy (Doğruluk)** | %83,8 |
-| **ROC-AUC** | 0,754 |
-| Precision (Reddedilen) | %63,9 |
-| Recall (Reddedilen) | %59,5 |
-| Onay oranı, en düşük / en yüksek gelir dilimi | 0,85 (%80 kuralını geçiyor) |
-| Onay oranı, en düşük / en yüksek konut durumu | 0,75 (%80 kuralını **geçmiyor**) |
+| **Accuracy (Doğruluk)** | %88,7 |
+| **ROC-AUC** | 0,912 |
+| Precision (Reddedilen) | %76,3 |
+| Recall (Reddedilen) | %70,5 |
+| Brier skoru (yüzdelerin gerçeğe yakınlığı, 0 kusursuz) | 0,079 |
+| Onay oranı, en düşük / en yüksek gelir dilimi | 0,59 (%80 kuralını **geçmiyor**) |
+| Onay oranı, en düşük / en yüksek konut durumu | 0,74 (%80 kuralını **geçmiyor**) |
 
-Değerler `backend/production_model.joblib` modelinin, eğitimde kullanılmayan 6.514 kayıtlık test ayrımındaki
-sonuçlarıdır. Yeniden ölçmek için `python scripts/run_fairness_check.py`, yeni model eğitmek için
-`make train-model` kullanın. Model dosyası boyutu nedeniyle repoda yer almaz; yeni klonda önce eğitilmelidir.
+Değerler `backend/production_model.joblib` (XGBoost, onay sınırı %30) modelinin, eğitimde kullanılmayan 6.481
+kayıtlık test ayrımındaki sonuçlarıdır. Önceki model gelir gruplarına daha eşit onay veriyordu (0,85), ancak verdiği
+risk yüzdesi gerçek bir olasılık değildi: "%1 riskli" dediği kişilerin %11,6'sı kredisini ödememişti. Uygulamanın amacı
+kişiye risk oranını göstermek olduğu için yüzdeleri gerçekle uyuşan model seçildi; bedeli bu eşitsizliktir.
+Model repoda hazır gelir. Yeniden eğitmek için `make train-model` kullanın.
+
+### Veri seti
+
+`backend/credit_risk_dataset.csv`, Kaggle'daki "Credit Risk Dataset" dosyasıdır (32.581 kayıt, 12 sütun, 1,8 MB) ve
+değiştirilmeden saklanır. Veri [Kaggle sayfasına](https://www.kaggle.com/datasets/laotse/credit-risk-dataset) göre simüledir, gerçek
+müşterilere ait değildir. Aşağıdaki adımlar eğitim sırasında bellekte uygulanır:
+
+1. Birebir tekrar eden 165 satır silinir; ardından 15 hatalı kayıt çıkarılır (yaş 100 üstü, çalışma süresi 60 yıl üstü veya gelir 1.000.000 $ üstü).
+2. Karar verildikten sonra belli olan `loan_grade` ve `loan_int_rate` kullanılmaz (veri sızıntısı).
+3. `age_group`, `income_to_loan_ratio` ve `emp_stability` türetilir.
+4. Boş çalışma süreleri (895 kayıt) ortanca ile doldurulur, sayılar ölçeklenir, kategoriler sütunlara açılır.
+5. Kayıtlar %64 eğitim, %16 doğrulama, %20 test olarak bölünür.
+
+### TL ve dolar
+
+Model dolar tutarlarla eğitildi. TL tutarlar döviz kuruyla değil, alım gücüyle çevrilir (Dünya Bankası
+`PA.NUS.PRVT.PP`, Türkiye 2025: 17,74). Kur kullanılsaydı sıradan bir maaş modele aşırı yoksulluk gibi görünürdü. Bu bir
+yaklaşımdır: Türkiye'den gerçek kredi verisiyle doğrulanmamıştır. Değer `backend/app/services/currency.py` ve
+`frontend/src/lib/currency.ts` içindedir.
+
+### Banka oranları
+
+`backend/data/bank_rates.json` yalnızca bankaların kendi sitelerinde yayımladığı oranları, koşulunu, bağlantısını ve kontrol
+tarihini içerir. Oranlar kendiliğinden güncellenmez; 30 günden eskiyse ekranda uyarı çıkar. Başvuru bankanın sitesinde yapılır.
 
 > Aşağıdaki görseller önceki bir modele aittir, yukarıdaki tabloyla eşleşmez.
 
@@ -104,11 +131,9 @@ Gerekenler: Python 3.12+ ve Node.js 20+. Komutlar Windows PowerShell içindir.
    ```powershell
    python -c "import secrets; print(secrets.token_hex(32))"
    ```
-3. Modeli eğitin (bir kez, yaklaşık 1 dakika) ve yönetici hesabını oluşturun. Şifre ekrana bir kez yazılır:
+3. Yönetici hesabını oluşturun. Şifre ekrana bir kez yazılır:
    ```powershell
    cd backend
-   ..\.venv\Scripts\python train_production_max_fair_model.py
-   ..\.venv\Scripts\python build_mining_report.py
    ..\.venv\Scripts\python seed_db.py
    cd ..
    ```

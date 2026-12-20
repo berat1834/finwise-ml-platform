@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { Loader2, Wand2 } from "lucide-react";
 import { getImprovementOptions } from "@/lib/api";
-import { formatPercent } from "@/lib/labels";
+import { formatRisk } from "@/lib/labels";
 import { ApplicationFormData, ImprovementSuggestion } from "@/types";
 
 export default function ScenarioSimulator({ formData }: { formData: ApplicationFormData }) {
@@ -45,7 +45,7 @@ export default function ScenarioSimulator({ formData }: { formData: ApplicationF
         <ul className="mt-3 space-y-2">
           {scenarios.map((s) => (
             <li key={s.code} className="p-3 rounded-xl bg-slate-50 dark:bg-dark-900 text-sm text-slate-700 dark:text-slate-200">
-              <span className="font-semibold">{s.title}:</span> risk {formatPercent(1 - s.simulated.onay_olasiligi)} olur,{" "}
+              <span className="font-semibold">{s.title}:</span> risk {formatRisk(1 - s.simulated.onay_olasiligi)} olur,{" "}
               <span className={s.simulated.tahmin === "ONAYLANDI" ? "font-semibold text-emerald-600 dark:text-emerald-400" : "text-red-600 dark:text-red-400"}>
                 {s.simulated.tahmin === "ONAYLANDI" ? "başvuru uygun bulunur" : "başvuru yine uygun bulunmaz"}
               </span>.

@@ -60,7 +60,7 @@ export default function CustomerLookup({ record, onFound }: { record: CustomerRe
       {error && <p role="alert" className="mt-2 text-sm text-red-600 dark:text-red-400">{error}</p>}
       {record && !error && (
         <p role="status" className="mt-3 text-sm p-3 rounded-xl bg-emerald-50 dark:bg-emerald-900/20 text-emerald-800 dark:text-emerald-200">
-          Veri setinin {record.record_no.toLocaleString("tr-TR")} numaralı kaydı getirildi. Değerlendirince modelin tahminiyle gerçek sonucu karşılaştırabilirsiniz.
+          Veri setinin {record.record_no.toLocaleString("tr-TR")} numaralı kaydı getirildi. Değerlendirince modelin tahminiyle gerçek sonucu karşılaştırabilirsiniz. Veri seti dolar cinsinden olduğu için form dolara geçti.
         </p>
       )}
       <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">

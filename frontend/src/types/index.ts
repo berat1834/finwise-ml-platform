@@ -35,6 +35,7 @@ export interface ShapFeature {
 
 /** Form inputs are kept as text until they are validated. */
 export type ApplicationFormData = Record<
+  | "currency"
   | "applicant_name"
   | "person_age"
   | "person_income"
@@ -71,6 +72,7 @@ export interface CreditEvaluationResponse {
   onay_olasiligi: number;
   red_olasiligi: number;
   threshold: number;
+  borderline?: boolean;
   summary: string;
   reasons: { text: string; effect: "olumlu" | "olumsuz" }[];
   shap_top_features?: ShapFeature[];
@@ -85,8 +87,13 @@ export interface Application {
   decision: string;
   risk_score?: number;
   model_used?: string;
+  /** In the currency the applicant used. */
   loan_amnt?: number;
+  currency?: string;
   created_at?: string | null;
+  is_overridden?: boolean;
+  needs_review?: boolean;
+  evaluated_by?: string | null;
   form_data?: Record<string, string | number | null>;
 }
 
@@ -103,6 +110,30 @@ interface GroupRate {
   count: number;
 }
 
+/** Result of one approval limit on the test records. */
+export interface LimitOutcome {
+  limit: number;
+  approved: number;
+  missed: number;
+  good_rejected: number;
+  paid_amount: number;
+  lost_amount: number;
+}
+
+export interface BatchResult {
+  evaluated: number;
+  skipped: number;
+  errors: { line: number; error: string }[];
+  threshold: number;
+  approved: number;
+  rejected: number;
+  average_risk: number;
+  approved_amount: number;
+  accuracy: number | null;
+  bands: { band: string; count: number; actual: number | null }[];
+  items: { line: number; age: number; income: number; amount: number; risk: number; approved: boolean; defaulted: boolean | null }[];
+}
+
 export interface MiningReport {
   generated_at: string;
   model_version: string;
@@ -117,12 +148,33 @@ export interface MiningReport {
     k: number; silhouette: number;
     items: { count: number; age: number; income: number; employment: number; amount: number; ratio: number; default_rate: number }[];
   };
-  comparison: { name: string; in_use: boolean; accuracy: number; precision: number; recall: number; f1: number; roc_auc: number }[];
+  comparison: { name: string; in_use: boolean; accuracy: number; precision: number; recall: number; f1: number; roc_auc: number; income_equality: number }[];
+  threshold: number;
+  limits: LimitOutcome[];
   evaluation: {
+    calibration: { band: string; count: number; predicted: number; actual: number }[];
     confusion: { tn: number; fp: number; fn: number; tp: number };
     roc: { fpr: number; tpr: number }[];
     importance: { feature: string; importance: number }[];
   };
+}
+
+export interface AdminUser {
+  id: number;
+  username: string;
+  email: string;
+  role: string;
+  is_active: boolean;
+  last_login: string | null;
+  application_count: number;
+}
+
+export interface AuditEntry {
+  id: number;
+  event_type: string;
+  username: string | null;
+  application_id: number | null;
+  created_at: string | null;
 }
 
 export interface HistoryResponse {
@@ -150,39 +202,24 @@ export interface UserProfile {
   evaluated_count: number;
 }
 
+/** Amounts are lira. */
 export interface BankOffer {
   bank_id: string;
   bank_name: string;
-  product_name: string;
-  color: string;
-  badge: string;
-  badge_type: string;
-  sponsored: boolean;
-  features: string[];
-  apply_url: string;
-  loan_amount: number;
-  term_months: number;
+  url: string;
+  condition: string;
   monthly_interest_rate: number;
   monthly_installment: number;
-  total_repayment: number;
-  total_interest_and_tax: number;
   processing_fee: number;
+  total_repayment: number;
   annual_cost_rate: number;
-  currency: string;
-  is_preapproved: boolean;
 }
 
 export interface BankOffersResponse {
-  status: string;
-  loan_amount: number;
-  term_months: number;
-  risk_score: number;
-  decision: string;
-  is_approved: boolean;
-  currency: string;
-  offers_count: number;
+  checked_at: string;
+  stale: boolean;
   offers: BankOffer[];
-  disclaimer: string;
+  other_banks: { bank_id: string; bank_name: string; url: string }[];
 }
 
 export interface FeatureDriftMetric {

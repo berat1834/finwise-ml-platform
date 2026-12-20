@@ -76,8 +76,8 @@ docker-logs: ## View Docker logs
 fairness-check: ## Run fairness analysis
 	python scripts/run_fairness_check.py
 
-train-model: ## Train the production model (not stored in git)
-	cd backend && python train_production_max_fair_model.py && python build_mining_report.py
+train-model: ## Retrain the credit model and rebuild its report
+	cd backend && python train_credit_model.py && python build_mining_report.py
 
 # === Cleanup ===
 

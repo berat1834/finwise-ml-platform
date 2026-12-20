@@ -48,6 +48,13 @@ export function valueLabel(value: string): string {
   return VALUE_LABELS[value] ?? value;
 }
 
+/** A predicted risk is never certain, so 0% and 100% are not shown. */
+export function formatRisk(risk: number): string {
+  const percent = Math.round(risk * 100);
+  if (percent < 1) return "%1'den az";
+  return percent > 99 ? "%99'dan fazla" : `%${percent}`;
+}
+
 export function formatPercent(ratio: number): string {
   return `%${Math.round(ratio * 100)}`;
 }

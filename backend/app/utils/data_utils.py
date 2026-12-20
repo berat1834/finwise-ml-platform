@@ -27,9 +27,14 @@ NUMERIC_COLS = [
 
 def load_credit_data(csv_path: str) -> pd.DataFrame:
     df = pd.read_csv(csv_path)
-    if "loan_percent_income" not in df.columns and {"loan_amnt", "person_income"}.issubset(df.columns):
+    if "loan_percent_income" not in df.columns and {
+        "loan_amnt",
+        "person_income",
+    }.issubset(df.columns):
         with np.errstate(divide="ignore", invalid="ignore"):
-            df["loan_percent_income"] = (df["loan_amnt"] / df["person_income"]).replace([np.inf, -np.inf], np.nan)
+            df["loan_percent_income"] = (df["loan_amnt"] / df["person_income"]).replace(
+                [np.inf, -np.inf], np.nan
+            )
     return df
 
 
@@ -46,21 +51,23 @@ def build_feature_lists(df: pd.DataFrame):
     return cat_cols, num_cols
 
 
-def clean_outliers(df: pd.DataFrame) -> pd.DataFrame:
-    mask = ~((df['person_age'] > 100) | (df['person_age'] < 18))
-    mask = mask & ~(df['person_emp_length'] > 60)
-    mask = mask & ~(df['person_income'] > 1_000_000)
+def clean_records(df: pd.DataFrame) -> pd.DataFrame:
+    """Drop exact copies and impossible values; a copy could otherwise be in both training and test."""
+    df = df.drop_duplicates()
+    mask = ~((df["person_age"] > 100) | (df["person_age"] < 18))
+    mask = mask & ~(df["person_emp_length"] > 60)
+    mask = mask & ~(df["person_income"] > 1_000_000)
     return pd.DataFrame(df.loc[mask])
 
 
 def engineer_features(df: pd.DataFrame) -> pd.DataFrame:
     df = df.copy()
-    bins = [0, 25, 35, 50, float('inf')]
-    labels = ['young', 'young_adult', 'middle_aged', 'senior']
-    df['age_group'] = pd.cut(df['person_age'], bins=bins, labels=labels)
+    bins = [0, 25, 35, 50, float("inf")]
+    labels = ["young", "young_adult", "middle_aged", "senior"]
+    df["age_group"] = pd.cut(df["person_age"], bins=bins, labels=labels)
     # Ensure categorical is standard object/string for simpler processing if needed
-    df['age_group'] = df['age_group'].astype(str)
-    
-    df['income_to_loan_ratio'] = df['person_income'] / (df['loan_amnt'] + 1)
-    df['emp_stability'] = df['person_emp_length'] / (df['person_age'] - 18 + 1)
+    df["age_group"] = df["age_group"].astype(str)
+
+    df["income_to_loan_ratio"] = df["person_income"] / (df["loan_amnt"] + 1)
+    df["emp_stability"] = df["person_emp_length"] / (df["person_age"] - 18 + 1)
     return df

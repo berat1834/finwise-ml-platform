@@ -1,10 +1,10 @@
 import React, { useState } from "react";
-import { CheckCircle2, XCircle, ShieldAlert, Download, Loader2, Printer, ThumbsUp, ThumbsDown } from "lucide-react";
+import { CheckCircle2, CircleHelp, XCircle, ShieldAlert, Download, Loader2, Printer, ThumbsUp, ThumbsDown } from "lucide-react";
 import ShapChart from "./ShapChart";
 import ScenarioSimulator from "./ScenarioSimulator";
 import LoanCalculator from "./LoanCalculator";
 import { downloadApplicationPdf } from "@/lib/api";
-import { formatPercent } from "@/lib/labels";
+import { formatPercent, formatRisk } from "@/lib/labels";
 import { ApplicationFormData, CreditEvaluationResponse, CustomerRecord } from "@/types";
 
 const cardClass = "bg-white dark:bg-dark-800 p-5 rounded-2xl border border-slate-200 dark:border-dark-700 shadow-sm";
@@ -15,9 +15,9 @@ function RiskBar({ risk, threshold }: { risk: number; threshold: number }) {
     <div className="mt-5">
       <div className="flex justify-between text-sm mb-2">
         <span className="font-medium text-slate-600 dark:text-slate-300">Geri ödenmeme riski</span>
-        <span className="font-bold text-slate-900 dark:text-white">{formatPercent(risk)}</span>
+        <span className="font-bold text-slate-900 dark:text-white">{formatRisk(risk)}</span>
       </div>
-      <div className="relative h-3 rounded-full bg-slate-200 dark:bg-dark-700" role="img" aria-label={`Risk ${formatPercent(risk)}, sınır ${formatPercent(threshold)}`}>
+      <div className="relative h-3 rounded-full bg-slate-200 dark:bg-dark-700" role="img" aria-label={`Risk ${formatRisk(risk)}, sınır ${formatPercent(threshold)}`}>
         <div className={`h-full rounded-full ${risk >= threshold ? "bg-red-500" : "bg-emerald-500"}`} style={{ width: `${Math.max(2, risk * 100)}%` }} />
         <div className="absolute -top-1 h-5 w-0.5 bg-slate-700 dark:bg-white" style={{ left: `${threshold * 100}%` }} />
       </div>
@@ -50,6 +50,8 @@ export default function ResultPanel({ result, formData, record }: { result: Cred
 
   const look = blocked
     ? { icon: <ShieldAlert size={40} />, title: "Bilgileri Kontrol Edin", tone: "text-amber-600 dark:text-amber-400", bg: "bg-amber-100 dark:bg-amber-900/30" }
+    : result.borderline
+      ? { icon: <CircleHelp size={40} />, title: approved ? "Sınırda: Uygun Bulundu" : "Sınırda: Uygun Bulunmadı", tone: "text-amber-600 dark:text-amber-400", bg: "bg-amber-100 dark:bg-amber-900/30" }
     : approved
       ? { icon: <CheckCircle2 size={40} />, title: "Başvuru Uygun Bulundu", tone: "text-emerald-600 dark:text-emerald-400", bg: "bg-emerald-100 dark:bg-emerald-900/30" }
       : { icon: <XCircle size={40} />, title: "Başvuru Uygun Bulunmadı", tone: "text-red-600 dark:text-red-400", bg: "bg-red-100 dark:bg-red-900/30" };
@@ -64,6 +66,12 @@ export default function ResultPanel({ result, formData, record }: { result: Cred
         </div>
 
         {!blocked && <RiskBar risk={result.red_olasiligi} threshold={result.threshold} />}
+        {!blocked && (
+          <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
+            Yani size benzer 100 kişiden yaklaşık <strong>{Math.min(99, Math.max(1, Math.round(result.red_olasiligi * 100)))}</strong> kişinin kredisini ödeyemediği tahmin ediliyor.
+            {result.borderline && " Ek gelir belgesi sunmak veya biraz daha düşük tutar istemek sonucu değiştirebilir."}
+          </p>
+        )}
 
         {result.reasons.length > 0 && (
           <div className="mt-5">
@@ -112,7 +120,7 @@ export default function ResultPanel({ result, formData, record }: { result: Cred
       )}
 
       {!blocked && <ScenarioSimulator formData={formData} />}
-      {approved && <LoanCalculator risk={result.red_olasiligi} />}
+      {approved && <LoanCalculator key={result.application_id} initialAmount={formData.currency === "TRY" ? formData.loan_amnt : ""} />}
 
       {result.shap_top_features && result.shap_top_features.length > 0 && (
         <details className={`${cardClass} print:hidden`}>

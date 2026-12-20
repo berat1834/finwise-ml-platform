@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import { CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { AlertCircle, Loader2 } from "lucide-react";
 import { getMiningReport } from "@/lib/api";
+import LimitExplorer from "@/components/LimitExplorer";
 import { featureLabel, valueLabel } from "@/lib/labels";
 import { MiningReport } from "@/types";
 
@@ -91,6 +92,8 @@ export default function DataMiningView() {
   const { tn, fp, fn, tp } = evaluation.confusion;
   const inUse = comparison.findIndex((c) => c.in_use);
   const best = [...comparison].sort((a, b) => b.roc_auc - a.roc_auc)[0];
+  const equal = comparison.reduce((a, b) => (b.income_equality > a.income_equality ? b : a));
+  const used = comparison[inUse];
   const toRows = (rows: MiningReport["patterns"]["home"]) =>
     rows.map((r) => ({ label: valueLabel(r.group), value: r.default_rate, note: `${number(r.count)} kayıt` }));
   const certainRule = rules.find((r) => r.default_rate === 1);
@@ -109,11 +112,13 @@ export default function DataMiningView() {
           <Fact value={percent(dataset.default_rate, 1)} label="kredisini ödememiş" />
           <Fact value={number(Object.values(dataset.missing).reduce((a, b) => a + b, 0))} label="eksik değer" />
         </div>
+        <p className="mt-4 text-sm text-slate-600 dark:text-slate-300">Kaynak: Kaggle, &quot;Credit Risk Dataset&quot;. Yayımlayan kişi verinin simüle edildiğini belirtiyor; gerçek müşterilere ait değildir.</p>
       </Section>
 
       <Section step={2} title="Veriyi hazırlama" term="Ön İşleme" intro="Ham veri hatalı ve eksik değerler içerir. Model eğitilmeden önce şu adımlar uygulanır.">
         <ol className="space-y-3 text-sm text-slate-700 dark:text-slate-200 list-decimal pl-5">
-          <li><strong>Aykırı değerler:</strong> 100 yaş üstü veya 60 yıldan uzun çalışma gibi {preparation.outliers_removed} hatalı kayıt çıkarıldı.</li>
+          <li><strong>Tekrarlar:</strong> Birbirinin aynısı olan {number(dataset.duplicates)} satır silindi. Aynı kayıt hem eğitimde hem testte olsaydı başarı olduğundan yüksek görünebilirdi.</li>
+          <li><strong>Aykırı değerler:</strong> 100 yaş üstü veya 60 yıldan uzun çalışma gibi {preparation.outliers_removed} hatalı kayıt çıkarıldı. Geriye {number(preparation.rows_after_cleaning)} kayıt kaldı.</li>
           <li><strong>Eksik değerler:</strong> {Object.entries(dataset.missing).map(([name, count]) => `${featureLabel(name).toLocaleLowerCase("tr-TR")}: ${number(count)}`).join(", ")}. Modelde kullanılan sayısal boşluklar ortanca değerle dolduruldu.</li>
           <li><strong>Veri sızıntısı önlendi:</strong> {preparation.dropped_columns.map((c) => featureLabel(c).toLocaleLowerCase("tr-TR")).join(" ve ")} çıkarıldı; bunlar karar verildikten sonra belli olan bilgilerdir.</li>
           <li><strong>Yeni bilgiler türetildi:</strong> yaş grubu, gelirin krediye oranı ve çalışma düzeni ({preparation.derived_columns.length} yeni sütun).</li>
@@ -156,21 +161,20 @@ export default function DataMiningView() {
 
       <Section step={6} title="Yöntemleri karşılaştırma" term="Sınıflandırma" intro={`Beş yöntem aynı veriyle eğitildi ve hiç görmedikleri ${number(preparation.test)} kayıtta denendi.`}>
         <Table
-          head={["Yöntem", "Doğruluk", "Kesinlik", "Yakalama", "F1", "ROC-AUC"]}
+          head={["Yöntem", "Doğruluk", "Kesinlik", "Yakalama", "F1", "ROC-AUC", "Gelir eşitliği"]}
           highlight={inUse}
           rows={comparison.map((c) => [
-            c.in_use ? `${c.name} ✓ kullanılan` : c.name, percent(c.accuracy, 1), percent(c.precision, 1), percent(c.recall, 1), percent(c.f1, 1), c.roc_auc.toLocaleString("tr-TR", { minimumFractionDigits: 3, maximumFractionDigits: 3 }),
+            c.in_use ? `${c.name} ✓ kullanılan` : c.name, percent(c.accuracy, 1), percent(c.precision, 1), percent(c.recall, 1), percent(c.f1, 1), c.roc_auc.toLocaleString("tr-TR", { minimumFractionDigits: 3, maximumFractionDigits: 3 }), percent(c.income_equality),
           ])}
         />
         <ul className="mt-3 text-xs text-slate-500 dark:text-slate-400 space-y-1">
           <li><strong>Kesinlik (precision):</strong> &quot;Ödemez&quot; denenlerin kaçı gerçekten ödemedi. <strong>Yakalama (recall):</strong> ödemeyenlerin kaçı önceden fark edildi.</li>
-          <li><strong>ROC-AUC:</strong> Riskli ile risksizi ayırma gücü; 0,5 yazı tura, 1 kusursuz.</li>
+          <li><strong>ROC-AUC:</strong> Riskli ile risksizi ayırma gücü; 0,5 yazı tura, 1 kusursuz. <strong>Gelir eşitliği:</strong> en düşük gelirlilerin onay oranının en yüksek gelirlilerinkine oranı. {used.name} uygulamadaki {percent(report.threshold)} sınırıyla, diğerleri standart %50 sınırıyla ölçüldü.</li>
         </ul>
-        {best && !best.in_use && (
-          <p className="mt-4 text-sm p-4 rounded-xl bg-blue-50 dark:bg-blue-900/20 text-blue-900 dark:text-blue-100">
-            <strong>Neden en yüksek puanlı {best.name} kullanılmıyor?</strong> Uygulamadaki model, farklı gelir gruplarına benzer oranda onay verecek şekilde kısıtlandı (Fairlearn). Bunun karşılığında ayırma gücünden ödün verir.
-          </p>
-        )}
+        <p className="mt-4 text-sm p-4 rounded-xl bg-blue-50 dark:bg-blue-900/20 text-blue-900 dark:text-blue-100">
+          <strong>Neden {used.name}?</strong> {best.in_use ? "Riskliyi risksizden en iyi ayıran yöntem bu" : `Ayırma gücünde en iyi yöntem ${best.name}`} ve verdiği yüzde gerçek orana yakın (bkz. 7. adım).
+          {!equal.in_use && ` Bedeli de var: gelir eşitliği ${percent(used.income_equality)}; "${equal.name}" yönteminde ${percent(equal.income_equality)}. Yaygın kabul sınırı %80'dir. Düşük gelirliler daha az onay alır, çünkü veri setinde kredilerini daha sık ödememişler.`}
+        </p>
       </Section>
 
       <Section step={7} title="Modeli değerlendirme" term="Performans Ölçümü" intro="Kullanılan modelin test kayıtlarındaki doğru ve yanlış tahminleri.">
@@ -215,6 +219,15 @@ export default function DataMiningView() {
         </div>
 
         <div className="mt-8 max-w-2xl">
+          <h3 className="font-semibold text-slate-800 dark:text-white mb-1">Verilen yüzde gerçekle uyuşuyor mu?</h3>
+          <p className="mb-2 text-sm text-slate-600 dark:text-slate-300">Model birine &quot;%25 riskli&quot; diyorsa, böyle 100 kişiden 25&apos;i gerçekten ödememiş olmalı.</p>
+          <Table
+            head={["Risk grubu", "Kişi", "Modelin tahmini", "Gerçekte ödemeyen"]}
+            rows={evaluation.calibration.map((b) => [b.band, number(b.count), percent(b.predicted), percent(b.actual)])}
+          />
+        </div>
+
+        <div className="mt-8 max-w-2xl">
           <Bars
             title="Hangi bilgi ne kadar önemli?"
             digits={1}
@@ -223,6 +236,10 @@ export default function DataMiningView() {
           />
           <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">Bilgi karıştırılıp bozulduğunda doğruluk kaç puan düşüyor (permütasyon önemi).</p>
         </div>
+      </Section>
+
+      <Section step={8} title="Onay sınırını seçme" term="Maliyet Analizi" intro={`Model yalnızca risk yüzdesini verir; kime onay verileceğini sınır belirler. Aşağıda sınırı değiştirip ${number(preparation.test)} test kaydında ne olacağını deneyin. Bu deneme uygulamadaki sınırı değiştirmez.`}>
+        <LimitExplorer limits={report.limits} current={report.threshold} />
       </Section>
 
       <p className="text-xs text-slate-500 dark:text-slate-400">Model sürümü {report.model_version} · Hesaplanma tarihi {new Date(report.generated_at).toLocaleDateString("tr-TR")}</p>

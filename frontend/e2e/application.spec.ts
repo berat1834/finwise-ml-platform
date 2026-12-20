@@ -22,16 +22,41 @@ const HISTORY = {
   }],
 };
 
-async function open(page: Page) {
+const BATCH = {
+  evaluated: 2, skipped: 1, errors: [{ line: 3, error: 'Yaş 18 ile 100 arasında olmalıdır.' }], threshold: 0.3, approved: 1, rejected: 1,
+  average_risk: 0.5, approved_amount: 5000, accuracy: 1, bands: [{ band: '%0-10', count: 1, actual: 0 }, { band: '%50-100', count: 1, actual: 1 }],
+  items: [
+    { line: 4, age: 24, income: 35000, amount: 20000, risk: 0.91, approved: false, defaulted: true },
+    { line: 2, age: 45, income: 90000, amount: 5000, risk: 0.04, approved: true, defaulted: false },
+  ],
+};
+
+const OFFERS = {
+  checked_at: '2026-12-20', stale: false,
+  offers: [{
+    bank_id: 'qnb', bank_name: 'QNB', url: 'https://www.qnb.com.tr/bireysel-ihtiyac-kredisi', condition: 'Yalnızca yeni müşteriler',
+    monthly_interest_rate: 2.69, monthly_installment: 10346.57, processing_fee: 500, total_repayment: 124658.84, annual_cost_rate: 52,
+  }],
+  other_banks: [{ bank_id: 'akbank', bank_name: 'Akbank', url: 'https://www.akbank.com/basvurular/ihtiyac-kredi-basvurusu' }],
+};
+
+async function open(page: Page, role = 'analyst') {
   const sent: Record<string, unknown>[] = [];
   const bodies: Record<string, unknown> = {
     '/health': { status: 'up', uptime_seconds: 1 },
-    '/auth/me': { username: 'ayse', role: 'analyst' },
+    '/auth/me': { username: 'ayse', role },
     '/api/dashboard-stats': { total_applications: 4, approval_rate: 75, total_volume: '$40,000', di_score: null },
     '/degerlendir': RESULT,
     '/customer/12345678901': { record_no: 42, defaulted: true, profile: { ...HISTORY.applications[0].form_data, person_age: 51 } },
     '/api/v2/applications/history': HISTORY,
     '/api/v2/data-mining/report': JSON.parse(readFileSync('../backend/data/mining_report.json', 'utf8')),
+    '/auth/admin/users': { users: [
+      { id: 1, username: 'ayse', email: 'a@x.co', role: 'admin', is_active: true, last_login: null, application_count: 2 },
+      { id: 2, username: 'mehmet', email: 'm@x.co', role: 'analyst', is_active: true, last_login: null, application_count: 0 },
+    ] },
+    '/auth/admin/audit-log': { entries: [{ id: 1, event_type: 'auth_login_success', username: 'mehmet', application_id: null, created_at: '2026-01-02T10:00:00' }] },
+    '/api/v2/batch-evaluate': BATCH,
+    '/api/v2/bank-offers': OFFERS,
     '/api/v2/ai-risk-assistant': { answer: 'Yanıt metni' },
   };
   await page.route(/localhost:500\d\//, async (route) => {
@@ -56,7 +81,7 @@ test('empty form explains what is missing and sends nothing', async ({ page }) =
 test('loan above yearly income is explained before sending', async ({ page }) => {
   await open(page);
   await page.getByRole('button', { name: 'Orta riskli örnek' }).click();
-  await page.getByLabel('İstenen kredi tutarı ($)').fill('90000');
+  await page.getByLabel('İstenen kredi tutarı (TL)').fill('900000');
   await page.getByRole('button', { name: 'Başvuruyu Değerlendir' }).click();
   await expect(page.getByText('Kredi tutarı yıllık gelirden yüksek olamaz.')).toBeVisible();
 });
@@ -72,6 +97,36 @@ test('result is shown in plain language and can be questioned', async ({ page })
   await page.getByRole('button', { name: 'Neden bu karar verildi?' }).click();
   await expect(page.getByText('Yanıt metni')).toBeVisible();
   await expect(page.locator('body')).not.toContainText(/SHAP|DTI|person_|loan_|Fraud/);
+});
+
+test('amounts can be entered in lira or dollars', async ({ page }) => {
+  const sent = await open(page);
+  await page.getByRole('button', { name: 'Orta riskli örnek' }).click();
+  await expect(page.getByLabel('Yıllık gelir (TL)')).toHaveValue('532000');
+  await page.getByRole('button', { name: 'Başvuruyu Değerlendir' }).click();
+  await expect.poll(() => sent.length).toBe(1);
+  expect(sent[0]).toMatchObject({ currency: 'TRY', person_income: '532000', loan_amnt: '124000' });
+
+  await page.getByText('Dolar ($)', { exact: true }).click();
+  await expect(page.getByLabel('Yıllık gelir ($)')).toHaveValue('29989');
+  await page.getByRole('button', { name: 'Başvuruyu Değerlendir' }).click();
+  await expect.poll(() => sent.length).toBe(2);
+  expect(sent[1]).toMatchObject({ currency: 'USD', person_income: '29989' });
+});
+
+test('an approved applicant compares banks and continues on the bank site', async ({ page }) => {
+  await open(page);
+  await page.route(/degerlendir$/, (route) => route.request().method() === 'OPTIONS'
+    ? route.fulfill({ status: 204, headers })
+    : route.fulfill({ headers, json: { ...RESULT, decision: 'Approved', red_olasiligi: 0.05, threshold: 0.3 } }));
+  await page.getByRole('button', { name: 'Düşük riskli örnek' }).click();
+  await page.getByRole('button', { name: 'Başvuruyu Değerlendir' }).click();
+  const banks = page.getByRole('region', { name: 'Banka seçenekleri' });
+  await expect(banks.getByLabel('Tutar (TL)')).toHaveValue('177000');
+  await banks.getByRole('button', { name: 'Hesapla' }).click();
+  await expect(banks.getByText('Ayda 10.347 TL')).toBeVisible();
+  await expect(banks.getByRole('link', { name: /^QNB/ })).toHaveAttribute('href', 'https://www.qnb.com.tr/bireysel-ihtiyac-kredisi');
+  await expect(banks.getByRole('link', { name: /^Akbank/ })).toBeVisible();
 });
 
 test('history keeps zero values and the user name survives a reload', async ({ page }) => {
@@ -106,19 +161,57 @@ test('data mining screen works on a phone', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 740 });
   await open(page);
   await page.getByRole('navigation', { name: 'Mobil menü' }).getByRole('button', { name: 'Veri Madenciliği' }).click();
-  for (const name of [/Örüntüleri bulma/, /Kural çıkarma/, /Müşteri grupları/, /Yöntemleri karşılaştırma/, /Modeli değerlendirme/]) {
+  for (const name of [/Örüntüleri bulma/, /Kural çıkarma/, /Müşteri grupları/, /Yöntemleri karşılaştırma/, /Modeli değerlendirme/, /Onay sınırını seçme/]) {
     await expect(page.getByRole('heading', { name })).toBeVisible();
   }
+  const stat = (label: string) => page.locator('dl > div').filter({ hasText: label }).locator('dd');
+  const before = await stat('Onaylanan kişi').textContent();
+  await page.getByLabel(/^Onay sınırı/).press('ArrowRight');
+  await expect(stat('Onaylanan kişi')).not.toHaveText(before ?? '');
   const tooWide = await page.evaluate(() => [...document.querySelectorAll('body *')]
     .filter((el) => el.getBoundingClientRect().right > window.innerWidth + 1 && !el.closest('.overflow-x-auto'))
     .map((el) => `${el.tagName}.${el.getAttribute('class')}`).slice(0, 5));
   expect(tooWide).toEqual([]);
 });
 
+test('only admins see the administration screen', async ({ page }) => {
+  await open(page);
+  await expect(page.getByText('ayse', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Yönetim' })).toHaveCount(0);
+
+  await page.unrouteAll();
+  await open(page, 'admin');
+  await page.getByRole('button', { name: 'Yönetim' }).first().click();
+  const users = page.getByRole('region', { name: 'Kullanıcılar' });
+  await expect(users.getByRole('cell', { name: 'ayse (siz)' })).toBeVisible();
+  // One account is the admin's own, so only the other one can be changed
+  await expect(users.getByRole('button', { name: 'Hesabı kapat' })).toHaveCount(1);
+  await expect(page.getByText('Giriş yaptı')).toBeVisible();
+});
+
+test('admin evaluates a file of applications', async ({ page }) => {
+  await open(page, 'admin');
+  await page.getByRole('button', { name: 'Yönetim' }).first().click();
+  const batch = page.getByRole('region', { name: 'Toplu değerlendirme' });
+  await batch.getByLabel('CSV dosyası seç').setInputFiles({ name: 'a.csv', mimeType: 'text/csv', buffer: Buffer.from('person_age\n45') });
+  await expect(batch.getByRole('cell', { name: '%91' })).toBeVisible();
+  await expect(batch.getByText('Satır 3: Yaş 18 ile 100 arasında olmalıdır.')).toBeVisible();
+});
+
+test('a close result is marked as such', async ({ page }) => {
+  await open(page);
+  await page.route(/degerlendir$/, (route) => route.request().method() === 'OPTIONS'
+    ? route.fulfill({ status: 204, headers })
+    : route.fulfill({ headers, json: { ...RESULT, decision: 'Approved', red_olasiligi: 0.28, threshold: 0.3, borderline: true } }));
+  await page.getByRole('button', { name: 'Orta riskli örnek' }).click();
+  await page.getByRole('button', { name: 'Başvuruyu Değerlendir' }).click();
+  await expect(page.getByRole('heading', { name: 'Sınırda: Uygun Bulundu' })).toBeVisible();
+});
+
 test('phone layout has a menu and no sideways scrolling', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 740 });
   await open(page);
-  await expect(page.getByRole('heading', { name: 'Kredi Başvurusu' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Kredi Onay Durumunuzu Öğrenin' })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await page.getByRole('navigation', { name: 'Mobil menü' }).getByRole('button', { name: 'Raporlar' }).click();
   await expect(page.getByRole('heading', { name: 'Raporlar' })).toBeVisible();

@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import { FileText, Download, Loader2, AlertCircle } from "lucide-react";
 import { getApplicationsHistory, getFairnessReport, getModelDrift } from "@/lib/api";
 import { downloadCsv, CsvCell } from "@/lib/csv";
+import { asCurrency } from "@/lib/currency";
 import { featureLabel, valueLabel } from "@/lib/labels";
 
 const STATUS_LABELS = { NORMAL: "İyi", WARNING: "Dikkat", CRITICAL: "Sorunlu" };
@@ -23,10 +24,10 @@ const REPORTS: ReportDefinition[] = [
     load: async () => {
       const { applications } = await getApplicationsHistory(100);
       return [
-        ["Başvuru No", "Ad", "Sonuç", "Risk (%)", "Kredi Tutarı ($)", "Tarih"],
+        ["Başvuru No", "Ad", "Sonuç", "Risk (%)", "Kredi Tutarı", "Para Birimi", "Tarih"],
         ...applications.map((a) => [
           a.id, a.applicant_name, a.decision === "Approved" ? "Uygun" : "Uygun değil",
-          Math.round((a.risk_score ?? 0) * 100), a.loan_amnt, a.created_at?.slice(0, 10),
+          Math.round((a.risk_score ?? 0) * 100), a.loan_amnt, asCurrency(a.currency) === "TRY" ? "TL" : "$", a.created_at?.slice(0, 10),
         ]),
       ];
     },

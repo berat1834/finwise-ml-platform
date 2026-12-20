@@ -52,7 +52,7 @@ npm run dev
 - `frontend/` (Next.js 16) is the ONLY frontend
 - Backend uses JWT Bearer tokens (not HttpOnly cookies yet)
 - CORS is configured in `app_v2_secure.py` — `localhost:3000` and `localhost:3001` are allowed
-- ML model file: `backend/production_model.joblib` (~187MB)
+- ML model file: `backend/production_model.joblib` (XGBoost, ~0.3MB, stored in git); retrain with `train_credit_model.py`, then run `build_mining_report.py`
 
 ### Code Changes
 - All backend routes must be Flask Blueprints

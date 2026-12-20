@@ -1,6 +1,6 @@
 {
- "generated_at": "2026-12-19T16:36:10.525580+00:00",
- "model_version": "20260805084902",
+ "generated_at": "2026-12-20T15:02:16.378521+00:00",
+ "model_version": "20261220150133",
  "dataset": {
   "rows": 32581,
   "columns": 12,
@@ -13,7 +13,7 @@
  },
  "preparation": {
   "outliers_removed": 15,
-  "rows_after_cleaning": 32566,
+  "rows_after_cleaning": 32401,
   "dropped_columns": [
    "loan_grade",
    "loan_int_rate"
@@ -23,129 +23,129 @@
    "income_to_loan_ratio",
    "emp_stability"
   ],
-  "train": 20841,
-  "validation": 5211,
-  "test": 6514
+  "train": 20736,
+  "validation": 5184,
+  "test": 6481
  },
  "patterns": {
   "loan_ratio": [
    {
     "group": "%0-10",
-    "default_rate": 0.1174,
-    "count": 10472
+    "default_rate": 0.1177,
+    "count": 10418
    },
    {
     "group": "%10-20",
-    "default_rate": 0.1511,
-    "count": 12066
+    "default_rate": 0.1513,
+    "count": 11999
    },
    {
     "group": "%20-30",
-    "default_rate": 0.2195,
-    "count": 6195
+    "default_rate": 0.2202,
+    "count": 6166
    },
    {
     "group": "%30-40",
-    "default_rate": 0.6872,
-    "count": 2714
+    "default_rate": 0.6889,
+    "count": 2700
    },
    {
     "group": "%40 üstü",
-    "default_rate": 0.7417,
-    "count": 1119
+    "default_rate": 0.7415,
+    "count": 1118
    }
   ],
   "income": [
    {
     "group": "En düşük",
-    "default_rate": 0.4363,
-    "count": 6514
+    "default_rate": 0.4367,
+    "count": 6481
    },
    {
     "group": "Düşük",
-    "default_rate": 0.2277,
-    "count": 6513
+    "default_rate": 0.2296,
+    "count": 6480
    },
    {
     "group": "Orta",
-    "default_rate": 0.1901,
-    "count": 6513
+    "default_rate": 0.1898,
+    "count": 6480
    },
    {
     "group": "Yüksek",
-    "default_rate": 0.1451,
-    "count": 6513
+    "default_rate": 0.1454,
+    "count": 6480
    },
    {
     "group": "En yüksek",
-    "default_rate": 0.092,
-    "count": 6513
+    "default_rate": 0.0923,
+    "count": 6480
    }
   ],
   "home": [
    {
     "group": "MORTGAGE",
-    "default_rate": 0.1258,
-    "count": 13436
+    "default_rate": 0.1263,
+    "count": 13361
    },
    {
     "group": "OTHER",
-    "default_rate": 0.3084,
-    "count": 107
+    "default_rate": 0.3113,
+    "count": 106
    },
    {
     "group": "OWN",
-    "default_rate": 0.0747,
-    "count": 2583
+    "default_rate": 0.0749,
+    "count": 2562
    },
    {
     "group": "RENT",
-    "default_rate": 0.3158,
-    "count": 16440
+    "default_rate": 0.3161,
+    "count": 16372
    }
   ],
   "intent": [
    {
     "group": "DEBTCONSOLIDATION",
-    "default_rate": 0.2859,
-    "count": 5211
+    "default_rate": 0.2868,
+    "count": 5188
    },
    {
     "group": "MEDICAL",
-    "default_rate": 0.2671,
-    "count": 6069
+    "default_rate": 0.2677,
+    "count": 6040
    },
    {
     "group": "HOMEIMPROVEMENT",
-    "default_rate": 0.261,
-    "count": 3605
+    "default_rate": 0.2615,
+    "count": 3594
    },
    {
     "group": "PERSONAL",
-    "default_rate": 0.1988,
-    "count": 5518
+    "default_rate": 0.1989,
+    "count": 5495
    },
    {
     "group": "EDUCATION",
-    "default_rate": 0.1722,
-    "count": 6450
+    "default_rate": 0.1726,
+    "count": 6408
    },
    {
     "group": "VENTURE",
-    "default_rate": 0.1483,
-    "count": 5713
+    "default_rate": 0.1487,
+    "count": 5676
    }
   ],
   "past_default": [
    {
     "group": "N",
-    "default_rate": 0.184,
-    "count": 26823
+    "default_rate": 0.1844,
+    "count": 26673
    },
    {
     "group": "Y",
-    "default_rate": 0.378,
-    "count": 5743
+    "default_rate": 0.3787,
+    "count": 5728
    }
   ]
  },
@@ -156,24 +156,24 @@
     "kirada oturuyor"
    ],
    "default_rate": 1.0,
-   "count": 2344
+   "count": 2339
   },
   {
    "conditions": [
     "kredi/gelir oranı en fazla %31",
     "yıllık gelir en fazla 19.996 $"
    ],
-   "default_rate": 0.731,
-   "count": 736
+   "default_rate": 0.7311,
+   "count": 729
   },
   {
    "conditions": [
     "kredi/gelir oranı %31 üstünde",
     "kirada oturmuyor",
-    "yıllık gelir en fazla 35.046 $"
+    "yıllık gelir en fazla 35.528 $"
    ],
-   "default_rate": 0.3234,
-   "count": 501
+   "default_rate": 0.322,
+   "count": 500
   },
   {
    "conditions": [
@@ -181,17 +181,17 @@
     "yıllık gelir 19.996 $ üstünde",
     "ödenmemiş borç kaydı var"
    ],
-   "default_rate": 0.3044,
-   "count": 4833
+   "default_rate": 0.3048,
+   "count": 4820
   },
   {
    "conditions": [
     "kredi/gelir oranı %31 üstünde",
     "kirada oturmuyor",
-    "yıllık gelir 35.046 $ üstünde"
+    "yıllık gelir 35.528 $ üstünde"
    ],
-   "default_rate": 0.1913,
-   "count": 988
+   "default_rate": 0.1931,
+   "count": 979
   },
   {
    "conditions": [
@@ -199,58 +199,58 @@
     "yıllık gelir 19.996 $ üstünde",
     "ödenmemiş borç kaydı yok"
    ],
-   "default_rate": 0.1037,
-   "count": 23164
+   "default_rate": 0.1041,
+   "count": 23034
   }
  ],
  "segments": {
   "k": 5,
-  "silhouette": 0.235,
+  "silhouette": 0.234,
   "items": [
    {
-    "count": 6788,
+    "count": 6770,
     "age": 25,
     "income": 32000,
     "employment": 3.3,
     "amount": 9000,
     "ratio": 0.281,
-    "default_rate": 0.4395
+    "default_rate": 0.4391
    },
    {
-    "count": 5446,
+    "count": 5435,
     "age": 27,
-    "income": 80000,
+    "income": 79900,
     "employment": 4.9,
     "amount": 20000,
     "ratio": 0.248,
-    "default_rate": 0.2701
+    "default_rate": 0.2714
    },
    {
-    "count": 3282,
+    "count": 3273,
     "age": 40,
     "income": 54000,
     "employment": 3.3,
     "amount": 7500,
     "ratio": 0.146,
-    "default_rate": 0.1697
+    "default_rate": 0.1696
    },
    {
-    "count": 13141,
+    "count": 13084,
     "age": 25,
     "income": 58000,
-    "employment": 3.6,
+    "employment": 3.7,
     "amount": 5600,
     "ratio": 0.101,
-    "default_rate": 0.1253
+    "default_rate": 0.1256
    },
    {
-    "count": 3909,
+    "count": 3839,
     "age": 31,
     "income": 75000,
-    "employment": 12.1,
+    "employment": 12.2,
     "amount": 8800,
     "ratio": 0.122,
-    "default_rate": 0.1149
+    "default_rate": 0.1151
    }
   ]
  },
@@ -258,55 +258,265 @@
   {
    "name": "Lojistik Regresyon",
    "in_use": false,
-   "accuracy": 0.8354,
-   "precision": 0.7226,
-   "recall": 0.3994,
-   "f1": 0.5145,
-   "roc_auc": 0.7968
+   "accuracy": 0.8417,
+   "precision": 0.7552,
+   "recall": 0.409,
+   "f1": 0.5306,
+   "roc_auc": 0.8072,
+   "income_equality": 0.6868
   },
   {
    "name": "Karar Ağacı",
    "in_use": false,
-   "accuracy": 0.8744,
-   "precision": 0.9887,
-   "recall": 0.4297,
-   "f1": 0.599,
-   "roc_auc": 0.8225
+   "accuracy": 0.8772,
+   "precision": 1.0,
+   "recall": 0.4386,
+   "f1": 0.6098,
+   "roc_auc": 0.8336,
+   "income_equality": 0.7095
   },
   {
    "name": "Random Forest",
    "in_use": false,
-   "accuracy": 0.8803,
-   "precision": 0.8794,
-   "recall": 0.5232,
-   "f1": 0.6561,
-   "roc_auc": 0.872
+   "accuracy": 0.8847,
+   "precision": 0.8989,
+   "recall": 0.5331,
+   "f1": 0.6693,
+   "roc_auc": 0.8777,
+   "income_equality": 0.6754
+  },
+  {
+   "name": "Gelir eşitlikli Random Forest",
+   "in_use": false,
+   "accuracy": 0.8553,
+   "precision": 0.708,
+   "recall": 0.5762,
+   "f1": 0.6353,
+   "roc_auc": 0.7223,
+   "income_equality": 0.8376
   },
   {
    "name": "XGBoost",
-   "in_use": false,
-   "accuracy": 0.8924,
-   "precision": 0.8966,
-   "recall": 0.5731,
-   "f1": 0.6993,
-   "roc_auc": 0.9091
+   "in_use": true,
+   "accuracy": 0.8874,
+   "precision": 0.7626,
+   "recall": 0.7045,
+   "f1": 0.7324,
+   "roc_auc": 0.9121,
+   "income_equality": 0.5938
+  }
+ ],
+ "threshold": 0.3,
+ "limits": [
+  {
+   "limit": 0.05,
+   "approved": 1944,
+   "missed": 35,
+   "good_rejected": 3154,
+   "paid_amount": 17117225,
+   "lost_amount": 297400
   },
   {
-   "name": "Adil Random Forest (Fairlearn)",
-   "in_use": true,
-   "accuracy": 0.8383,
-   "precision": 0.6395,
-   "recall": 0.5949,
-   "f1": 0.6164,
-   "roc_auc": 0.7538
+   "limit": 0.1,
+   "approved": 3322,
+   "missed": 112,
+   "good_rejected": 1853,
+   "paid_amount": 29967575,
+   "lost_amount": 918125
+  },
+  {
+   "limit": 0.15,
+   "approved": 4155,
+   "missed": 203,
+   "good_rejected": 1111,
+   "paid_amount": 36826925,
+   "lost_amount": 1693275
+  },
+  {
+   "limit": 0.2,
+   "approved": 4645,
+   "missed": 290,
+   "good_rejected": 708,
+   "paid_amount": 40373000,
+   "lost_amount": 2547300
+  },
+  {
+   "limit": 0.25,
+   "approved": 4945,
+   "missed": 367,
+   "good_rejected": 485,
+   "paid_amount": 42419600,
+   "lost_amount": 3181425
+  },
+  {
+   "limit": 0.3,
+   "approved": 5171,
+   "missed": 419,
+   "good_rejected": 311,
+   "paid_amount": 43950500,
+   "lost_amount": 3716825
+  },
+  {
+   "limit": 0.35,
+   "approved": 5317,
+   "missed": 474,
+   "good_rejected": 220,
+   "paid_amount": 44756200,
+   "lost_amount": 4299475
+  },
+  {
+   "limit": 0.4,
+   "approved": 5444,
+   "missed": 530,
+   "good_rejected": 149,
+   "paid_amount": 45380175,
+   "lost_amount": 4801625
+  },
+  {
+   "limit": 0.45,
+   "approved": 5548,
+   "missed": 581,
+   "good_rejected": 96,
+   "paid_amount": 45852950,
+   "lost_amount": 5348450
+  },
+  {
+   "limit": 0.5,
+   "approved": 5625,
+   "missed": 624,
+   "good_rejected": 62,
+   "paid_amount": 46204475,
+   "lost_amount": 5731050
+  },
+  {
+   "limit": 0.55,
+   "approved": 5680,
+   "missed": 658,
+   "good_rejected": 41,
+   "paid_amount": 46382225,
+   "lost_amount": 6156300
+  },
+  {
+   "limit": 0.6,
+   "approved": 5726,
+   "missed": 684,
+   "good_rejected": 21,
+   "paid_amount": 46589300,
+   "lost_amount": 6439275
+  },
+  {
+   "limit": 0.65,
+   "approved": 5756,
+   "missed": 708,
+   "good_rejected": 15,
+   "paid_amount": 46677300,
+   "lost_amount": 6751975
+  },
+  {
+   "limit": 0.7,
+   "approved": 5787,
+   "missed": 733,
+   "good_rejected": 9,
+   "paid_amount": 46728200,
+   "lost_amount": 6995075
+  },
+  {
+   "limit": 0.75,
+   "approved": 5812,
+   "missed": 754,
+   "good_rejected": 5,
+   "paid_amount": 46776700,
+   "lost_amount": 7263750
+  },
+  {
+   "limit": 0.8,
+   "approved": 5838,
+   "missed": 777,
+   "good_rejected": 2,
+   "paid_amount": 46827900,
+   "lost_amount": 7574200
+  },
+  {
+   "limit": 0.85,
+   "approved": 5859,
+   "missed": 796,
+   "good_rejected": 0,
+   "paid_amount": 46840900,
+   "lost_amount": 7792250
+  },
+  {
+   "limit": 0.9,
+   "approved": 5872,
+   "missed": 809,
+   "good_rejected": 0,
+   "paid_amount": 46840900,
+   "lost_amount": 7905100
+  },
+  {
+   "limit": 0.95,
+   "approved": 5889,
+   "missed": 826,
+   "good_rejected": 0,
+   "paid_amount": 46840900,
+   "lost_amount": 8081450
   }
  ],
  "evaluation": {
+  "calibration": [
+   {
+    "band": "%0-5",
+    "count": 1944,
+    "predicted": 0.0247,
+    "actual": 0.018
+   },
+   {
+    "band": "%5-10",
+    "count": 1378,
+    "predicted": 0.0725,
+    "actual": 0.0559
+   },
+   {
+    "band": "%10-20",
+    "count": 1323,
+    "predicted": 0.1413,
+    "actual": 0.1345
+   },
+   {
+    "band": "%20-30",
+    "count": 526,
+    "predicted": 0.244,
+    "actual": 0.2452
+   },
+   {
+    "band": "%30-40",
+    "count": 273,
+    "predicted": 0.3474,
+    "actual": 0.4066
+   },
+   {
+    "band": "%40-60",
+    "count": 282,
+    "predicted": 0.4819,
+    "actual": 0.5461
+   },
+   {
+    "band": "%60-80",
+    "count": 112,
+    "predicted": 0.6946,
+    "actual": 0.8304
+   },
+   {
+    "band": "%80-100",
+    "count": 643,
+    "predicted": 0.9806,
+    "actual": 0.9969
+   }
+  ],
   "confusion": {
-   "tn": 4615,
-   "fp": 477,
-   "fn": 576,
-   "tp": 846
+   "tn": 4752,
+   "fp": 311,
+   "fn": 419,
+   "tp": 999
   },
   "roc": [
    {
@@ -314,64 +524,824 @@
     "tpr": 0.0
    },
    {
-    "fpr": 0.0353,
-    "tpr": 0.2525
+    "fpr": 0.0,
+    "tpr": 0.1848
    },
    {
-    "fpr": 0.0357,
-    "tpr": 0.2539
+    "fpr": 0.0004,
+    "tpr": 0.4535
+   },
+   {
+    "fpr": 0.001,
+    "tpr": 0.4563
+   },
+   {
+    "fpr": 0.0014,
+    "tpr": 0.481
+   },
+   {
+    "fpr": 0.002,
+    "tpr": 0.4944
+   },
+   {
+    "fpr": 0.003,
+    "tpr": 0.5014
+   },
+   {
+    "fpr": 0.0038,
+    "tpr": 0.5078
+   },
+   {
+    "fpr": 0.0041,
+    "tpr": 0.519
+   },
+   {
+    "fpr": 0.0055,
+    "tpr": 0.524
+   },
+   {
+    "fpr": 0.0069,
+    "tpr": 0.5282
+   },
+   {
+    "fpr": 0.0075,
+    "tpr": 0.531
+   },
+   {
+    "fpr": 0.0079,
+    "tpr": 0.536
+   },
+   {
+    "fpr": 0.0089,
+    "tpr": 0.5402
+   },
+   {
+    "fpr": 0.0095,
+    "tpr": 0.5472
+   },
+   {
+    "fpr": 0.0109,
+    "tpr": 0.5508
+   },
+   {
+    "fpr": 0.0115,
+    "tpr": 0.5571
+   },
+   {
+    "fpr": 0.0124,
+    "tpr": 0.5606
+   },
+   {
+    "fpr": 0.013,
+    "tpr": 0.5635
+   },
+   {
+    "fpr": 0.0138,
+    "tpr": 0.5663
+   },
+   {
+    "fpr": 0.0144,
+    "tpr": 0.5705
+   },
+   {
+    "fpr": 0.0156,
+    "tpr": 0.5755
+   },
+   {
+    "fpr": 0.0162,
+    "tpr": 0.5797
+   },
+   {
+    "fpr": 0.0168,
+    "tpr": 0.5818
+   },
+   {
+    "fpr": 0.0176,
+    "tpr": 0.5853
+   },
+   {
+    "fpr": 0.0188,
+    "tpr": 0.5874
+   },
+   {
+    "fpr": 0.0201,
+    "tpr": 0.5938
+   },
+   {
+    "fpr": 0.0209,
+    "tpr": 0.5959
+   },
+   {
+    "fpr": 0.0217,
+    "tpr": 0.5994
+   },
+   {
+    "fpr": 0.0229,
+    "tpr": 0.6008
+   },
+   {
+    "fpr": 0.0237,
+    "tpr": 0.6044
+   },
+   {
+    "fpr": 0.0255,
+    "tpr": 0.6093
+   },
+   {
+    "fpr": 0.0263,
+    "tpr": 0.615
+   },
+   {
+    "fpr": 0.0275,
+    "tpr": 0.6185
+   },
+   {
+    "fpr": 0.0278,
+    "tpr": 0.6241
+   },
+   {
+    "fpr": 0.0296,
+    "tpr": 0.6262
+   },
+   {
+    "fpr": 0.03,
+    "tpr": 0.6298
+   },
+   {
+    "fpr": 0.0308,
+    "tpr": 0.6319
+   },
+   {
+    "fpr": 0.0318,
+    "tpr": 0.6375
+   },
+   {
+    "fpr": 0.0328,
+    "tpr": 0.6389
+   },
+   {
+    "fpr": 0.0338,
+    "tpr": 0.6439
    },
    {
     "fpr": 0.0361,
-    "tpr": 0.256
+    "tpr": 0.6453
    },
    {
-    "fpr": 0.0375,
-    "tpr": 0.5295
+    "fpr": 0.0369,
+    "tpr": 0.6488
    },
    {
-    "fpr": 0.0652,
-    "tpr": 0.557
+    "fpr": 0.0377,
+    "tpr": 0.6516
    },
    {
-    "fpr": 0.0683,
-    "tpr": 0.5612
+    "fpr": 0.0381,
+    "tpr": 0.6566
    },
    {
-    "fpr": 0.0788,
-    "tpr": 0.5774
+    "fpr": 0.0389,
+    "tpr": 0.658
    },
    {
-    "fpr": 0.0937,
-    "tpr": 0.5949
+    "fpr": 0.0395,
+    "tpr": 0.6601
    },
    {
-    "fpr": 0.107,
-    "tpr": 0.6034
+    "fpr": 0.0403,
+    "tpr": 0.6622
    },
    {
-    "fpr": 0.1133,
-    "tpr": 0.6245
+    "fpr": 0.0419,
+    "tpr": 0.6643
    },
    {
-    "fpr": 0.1137,
-    "tpr": 0.6266
+    "fpr": 0.0446,
+    "tpr": 0.6664
    },
    {
-    "fpr": 0.1139,
-    "tpr": 0.6357
+    "fpr": 0.0452,
+    "tpr": 0.6693
    },
    {
-    "fpr": 0.1516,
-    "tpr": 0.6674
+    "fpr": 0.046,
+    "tpr": 0.6707
    },
    {
-    "fpr": 0.4222,
+    "fpr": 0.0476,
+    "tpr": 0.6742
+   },
+   {
+    "fpr": 0.0498,
+    "tpr": 0.677
+   },
+   {
+    "fpr": 0.0517,
+    "tpr": 0.6798
+   },
+   {
+    "fpr": 0.0525,
+    "tpr": 0.6855
+   },
+   {
+    "fpr": 0.0535,
+    "tpr": 0.6904
+   },
+   {
+    "fpr": 0.0547,
+    "tpr": 0.6946
+   },
+   {
+    "fpr": 0.0571,
+    "tpr": 0.6975
+   },
+   {
+    "fpr": 0.0591,
+    "tpr": 0.6989
+   },
+   {
+    "fpr": 0.0595,
+    "tpr": 0.7024
+   },
+   {
+    "fpr": 0.0624,
+    "tpr": 0.7045
+   },
+   {
+    "fpr": 0.0636,
+    "tpr": 0.7066
+   },
+   {
+    "fpr": 0.0648,
+    "tpr": 0.708
+   },
+   {
+    "fpr": 0.0654,
+    "tpr": 0.7123
+   },
+   {
+    "fpr": 0.0679,
+    "tpr": 0.7137
+   },
+   {
+    "fpr": 0.0695,
+    "tpr": 0.7158
+   },
+   {
+    "fpr": 0.0713,
+    "tpr": 0.7179
+   },
+   {
+    "fpr": 0.0723,
+    "tpr": 0.7207
+   },
+   {
+    "fpr": 0.0733,
+    "tpr": 0.7228
+   },
+   {
+    "fpr": 0.0749,
+    "tpr": 0.7264
+   },
+   {
+    "fpr": 0.0822,
     "tpr": 0.7278
    },
    {
-    "fpr": 0.632,
-    "tpr": 0.8003
+    "fpr": 0.0837,
+    "tpr": 0.7313
+   },
+   {
+    "fpr": 0.0871,
+    "tpr": 0.7341
+   },
+   {
+    "fpr": 0.0879,
+    "tpr": 0.7362
+   },
+   {
+    "fpr": 0.0914,
+    "tpr": 0.7384
+   },
+   {
+    "fpr": 0.0938,
+    "tpr": 0.7405
+   },
+   {
+    "fpr": 0.097,
+    "tpr": 0.7419
+   },
+   {
+    "fpr": 0.098,
+    "tpr": 0.7454
+   },
+   {
+    "fpr": 0.0988,
+    "tpr": 0.7468
+   },
+   {
+    "fpr": 0.1005,
+    "tpr": 0.7489
+   },
+   {
+    "fpr": 0.1025,
+    "tpr": 0.7504
+   },
+   {
+    "fpr": 0.1033,
+    "tpr": 0.7539
+   },
+   {
+    "fpr": 0.1074,
+    "tpr": 0.7553
+   },
+   {
+    "fpr": 0.1086,
+    "tpr": 0.7581
+   },
+   {
+    "fpr": 0.1108,
+    "tpr": 0.7595
+   },
+   {
+    "fpr": 0.1122,
+    "tpr": 0.763
+   },
+   {
+    "fpr": 0.113,
+    "tpr": 0.7645
+   },
+   {
+    "fpr": 0.1163,
+    "tpr": 0.7666
+   },
+   {
+    "fpr": 0.1177,
+    "tpr": 0.768
+   },
+   {
+    "fpr": 0.1181,
+    "tpr": 0.7715
+   },
+   {
+    "fpr": 0.1221,
+    "tpr": 0.7729
+   },
+   {
+    "fpr": 0.1248,
+    "tpr": 0.775
+   },
+   {
+    "fpr": 0.1264,
+    "tpr": 0.7764
+   },
+   {
+    "fpr": 0.1268,
+    "tpr": 0.7786
+   },
+   {
+    "fpr": 0.1288,
+    "tpr": 0.7807
+   },
+   {
+    "fpr": 0.13,
+    "tpr": 0.7828
+   },
+   {
+    "fpr": 0.1325,
+    "tpr": 0.7842
+   },
+   {
+    "fpr": 0.1331,
+    "tpr": 0.787
+   },
+   {
+    "fpr": 0.1347,
+    "tpr": 0.7884
+   },
+   {
+    "fpr": 0.1355,
+    "tpr": 0.7913
+   },
+   {
+    "fpr": 0.1383,
+    "tpr": 0.7927
+   },
+   {
+    "fpr": 0.1398,
+    "tpr": 0.7962
+   },
+   {
+    "fpr": 0.1452,
+    "tpr": 0.7976
+   },
+   {
+    "fpr": 0.1458,
+    "tpr": 0.7997
+   },
+   {
+    "fpr": 0.1531,
+    "tpr": 0.8011
+   },
+   {
+    "fpr": 0.1539,
+    "tpr": 0.8047
+   },
+   {
+    "fpr": 0.1576,
+    "tpr": 0.8068
+   },
+   {
+    "fpr": 0.1586,
+    "tpr": 0.8103
+   },
+   {
+    "fpr": 0.1608,
+    "tpr": 0.8124
+   },
+   {
+    "fpr": 0.1626,
+    "tpr": 0.8145
+   },
+   {
+    "fpr": 0.1679,
+    "tpr": 0.8166
+   },
+   {
+    "fpr": 0.1693,
+    "tpr": 0.8195
+   },
+   {
+    "fpr": 0.1748,
+    "tpr": 0.8209
+   },
+   {
+    "fpr": 0.178,
+    "tpr": 0.823
+   },
+   {
+    "fpr": 0.1801,
+    "tpr": 0.8251
+   },
+   {
+    "fpr": 0.1825,
+    "tpr": 0.8286
+   },
+   {
+    "fpr": 0.1904,
+    "tpr": 0.83
+   },
+   {
+    "fpr": 0.1908,
+    "tpr": 0.8322
+   },
+   {
+    "fpr": 0.1934,
+    "tpr": 0.8343
+   },
+   {
+    "fpr": 0.1951,
+    "tpr": 0.8364
+   },
+   {
+    "fpr": 0.1979,
+    "tpr": 0.8378
+   },
+   {
+    "fpr": 0.1995,
+    "tpr": 0.8399
+   },
+   {
+    "fpr": 0.2036,
+    "tpr": 0.8413
+   },
+   {
+    "fpr": 0.2048,
+    "tpr": 0.8434
+   },
+   {
+    "fpr": 0.2072,
+    "tpr": 0.8456
+   },
+   {
+    "fpr": 0.2086,
+    "tpr": 0.8477
+   },
+   {
+    "fpr": 0.2111,
+    "tpr": 0.8491
+   },
+   {
+    "fpr": 0.2129,
+    "tpr": 0.8519
+   },
+   {
+    "fpr": 0.2184,
+    "tpr": 0.854
+   },
+   {
+    "fpr": 0.2192,
+    "tpr": 0.8568
+   },
+   {
+    "fpr": 0.2256,
+    "tpr": 0.8575
+   },
+   {
+    "fpr": 0.2267,
+    "tpr": 0.8597
+   },
+   {
+    "fpr": 0.2301,
+    "tpr": 0.8618
+   },
+   {
+    "fpr": 0.2329,
+    "tpr": 0.8646
+   },
+   {
+    "fpr": 0.2394,
+    "tpr": 0.866
+   },
+   {
+    "fpr": 0.2402,
+    "tpr": 0.8702
+   },
+   {
+    "fpr": 0.2467,
+    "tpr": 0.8724
+   },
+   {
+    "fpr": 0.2487,
+    "tpr": 0.8752
+   },
+   {
+    "fpr": 0.2564,
+    "tpr": 0.8766
+   },
+   {
+    "fpr": 0.2601,
+    "tpr": 0.8787
+   },
+   {
+    "fpr": 0.2688,
+    "tpr": 0.8801
+   },
+   {
+    "fpr": 0.2706,
+    "tpr": 0.8822
+   },
+   {
+    "fpr": 0.2726,
+    "tpr": 0.8843
+   },
+   {
+    "fpr": 0.2757,
+    "tpr": 0.8865
+   },
+   {
+    "fpr": 0.2775,
+    "tpr": 0.8879
+   },
+   {
+    "fpr": 0.2822,
+    "tpr": 0.8907
+   },
+   {
+    "fpr": 0.2848,
+    "tpr": 0.8921
+   },
+   {
+    "fpr": 0.2933,
+    "tpr": 0.8942
+   },
+   {
+    "fpr": 0.3006,
+    "tpr": 0.8963
+   },
+   {
+    "fpr": 0.3014,
+    "tpr": 0.8984
+   },
+   {
+    "fpr": 0.3099,
+    "tpr": 0.8999
+   },
+   {
+    "fpr": 0.3119,
+    "tpr": 0.902
+   },
+   {
+    "fpr": 0.3188,
+    "tpr": 0.9034
+   },
+   {
+    "fpr": 0.3277,
+    "tpr": 0.9062
+   },
+   {
+    "fpr": 0.3334,
+    "tpr": 0.9076
+   },
+   {
+    "fpr": 0.3352,
+    "tpr": 0.9097
+   },
+   {
+    "fpr": 0.3476,
+    "tpr": 0.9111
+   },
+   {
+    "fpr": 0.3514,
+    "tpr": 0.914
+   },
+   {
+    "fpr": 0.3539,
+    "tpr": 0.9154
+   },
+   {
+    "fpr": 0.3603,
+    "tpr": 0.9182
+   },
+   {
+    "fpr": 0.3642,
+    "tpr": 0.9196
+   },
+   {
+    "fpr": 0.3674,
+    "tpr": 0.9217
+   },
+   {
+    "fpr": 0.3765,
+    "tpr": 0.9231
+   },
+   {
+    "fpr": 0.3782,
+    "tpr": 0.9252
+   },
+   {
+    "fpr": 0.3853,
+    "tpr": 0.9267
+   },
+   {
+    "fpr": 0.3903,
+    "tpr": 0.9288
+   },
+   {
+    "fpr": 0.396,
+    "tpr": 0.9302
+   },
+   {
+    "fpr": 0.4017,
+    "tpr": 0.9337
+   },
+   {
+    "fpr": 0.4077,
+    "tpr": 0.9351
+   },
+   {
+    "fpr": 0.4104,
+    "tpr": 0.9379
+   },
+   {
+    "fpr": 0.4148,
+    "tpr": 0.9394
+   },
+   {
+    "fpr": 0.4205,
+    "tpr": 0.9422
+   },
+   {
+    "fpr": 0.4276,
+    "tpr": 0.9436
+   },
+   {
+    "fpr": 0.4377,
+    "tpr": 0.9457
+   },
+   {
+    "fpr": 0.4493,
+    "tpr": 0.9471
+   },
+   {
+    "fpr": 0.4561,
+    "tpr": 0.9499
+   },
+   {
+    "fpr": 0.4592,
+    "tpr": 0.9513
+   },
+   {
+    "fpr": 0.4707,
+    "tpr": 0.9535
+   },
+   {
+    "fpr": 0.474,
+    "tpr": 0.9549
+   },
+   {
+    "fpr": 0.4983,
+    "tpr": 0.957
+   },
+   {
+    "fpr": 0.506,
+    "tpr": 0.9584
+   },
+   {
+    "fpr": 0.5106,
+    "tpr": 0.9605
+   },
+   {
+    "fpr": 0.5185,
+    "tpr": 0.9619
+   },
+   {
+    "fpr": 0.5327,
+    "tpr": 0.964
+   },
+   {
+    "fpr": 0.5538,
+    "tpr": 0.9654
+   },
+   {
+    "fpr": 0.5609,
+    "tpr": 0.9676
+   },
+   {
+    "fpr": 0.5908,
+    "tpr": 0.9697
+   },
+   {
+    "fpr": 0.5996,
+    "tpr": 0.9718
+   },
+   {
+    "fpr": 0.6133,
+    "tpr": 0.9732
+   },
+   {
+    "fpr": 0.6184,
+    "tpr": 0.9753
+   },
+   {
+    "fpr": 0.6486,
+    "tpr": 0.9767
+   },
+   {
+    "fpr": 0.6528,
+    "tpr": 0.9788
+   },
+   {
+    "fpr": 0.6788,
+    "tpr": 0.9803
+   },
+   {
+    "fpr": 0.6828,
+    "tpr": 0.9817
+   },
+   {
+    "fpr": 0.7025,
+    "tpr": 0.9831
+   },
+   {
+    "fpr": 0.713,
+    "tpr": 0.9852
+   },
+   {
+    "fpr": 0.7284,
+    "tpr": 0.9866
+   },
+   {
+    "fpr": 0.7537,
+    "tpr": 0.9887
+   },
+   {
+    "fpr": 0.7638,
+    "tpr": 0.9901
+   },
+   {
+    "fpr": 0.7788,
+    "tpr": 0.9915
+   },
+   {
+    "fpr": 0.7845,
+    "tpr": 0.9929
+   },
+   {
+    "fpr": 0.8106,
+    "tpr": 0.9951
+   },
+   {
+    "fpr": 0.8841,
+    "tpr": 0.9965
+   },
+   {
+    "fpr": 0.9076,
+    "tpr": 0.9986
+   },
+   {
+    "fpr": 1.0,
+    "tpr": 1.0
    },
    {
     "fpr": 1.0,
@@ -380,36 +1350,36 @@
   ],
   "importance": [
    {
-    "feature": "loan_amnt",
-    "importance": 0.0941
+    "feature": "person_income",
+    "importance": 0.1469
    },
    {
-    "feature": "person_income",
-    "importance": 0.0896
+    "feature": "loan_amnt",
+    "importance": 0.0978
    },
    {
     "feature": "person_home_ownership",
-    "importance": 0.0532
+    "importance": 0.0517
    },
    {
     "feature": "loan_intent",
-    "importance": 0.0399
+    "importance": 0.0412
    },
    {
     "feature": "cb_person_default_on_file",
-    "importance": 0.0258
+    "importance": 0.0289
    },
    {
     "feature": "person_age",
-    "importance": 0.0089
+    "importance": 0.013
    },
    {
     "feature": "person_emp_length",
-    "importance": 0.0017
+    "importance": 0.011
    },
    {
     "feature": "cb_person_cred_hist_length",
-    "importance": 0.0
+    "importance": 0.0033
    }
   ]
  }

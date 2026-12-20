@@ -1,0 +1,45 @@
+{
+  "checked_at": "2026-12-20",
+  "banks": [
+    {
+      "id": "qnb",
+      "name": "QNB",
+      "url": "https://www.qnb.com.tr/bireysel-ihtiyac-kredisi",
+      "rates": [
+        {"monthly_rate": 2.69, "max_amount": 100000, "terms": [12], "fee_rate": 0.5, "condition": "Yalnızca yeni müşteriler"},
+        {"monthly_rate": 2.99, "max_amount": 250000, "terms": [24], "fee_rate": 0.5, "condition": "Yalnızca yeni müşteriler"}
+      ]
+    },
+    {
+      "id": "denizbank",
+      "name": "DenizBank",
+      "url": "https://www.denizbank.com/krediler/bireysel-bankacilik/ihtiyac-kredisi",
+      "rates": [
+        {"monthly_rate": 2.89, "max_amount": 125000, "terms": [36], "fee_rate": 0.5, "condition": "Başlangıç oranı, kişiye göre yükselebilir"}
+      ]
+    },
+    {
+      "id": "garanti",
+      "name": "Garanti BBVA",
+      "url": "https://www.garantibbva.com.tr/tr/kendim-icin/krediler/bireysel-ihtiyac-kredisi",
+      "rates": [
+        {"monthly_rate": 3.89, "max_amount": null, "terms": null, "fee_rate": 0.5, "condition": "Bankanın 100.000 TL ve 36 ay örneğindeki oran"}
+      ]
+    },
+    {
+      "id": "halkbank",
+      "name": "Halkbank",
+      "url": "https://www.halkbank.com.tr/tr/bireysel/krediler/ihtiyac-kredileri/Avantajli-ihtiyac-kredisi",
+      "rates": [
+        {"monthly_rate": 4.29, "max_amount": null, "terms": null, "fee_rate": 0, "condition": "Başlangıç oranı, masrafsız"}
+      ]
+    },
+    {"id": "akbank", "name": "Akbank", "url": "https://www.akbank.com/basvurular/ihtiyac-kredi-basvurusu", "rates": []},
+    {"id": "enpara", "name": "Enpara", "url": "https://www.enpara.com/krediler/ihtiyac-kredisi", "rates": []},
+    {"id": "isbank", "name": "İş Bankası", "url": "https://www.isbank.com.tr/ihtiyac-kredisi", "rates": []},
+    {"id": "teb", "name": "TEB", "url": "https://www.teb.com.tr/ihtiyac-kredileri/", "rates": []},
+    {"id": "vakifbank", "name": "VakıfBank", "url": "https://www.vakifbank.com.tr/tr/bireysel/krediler/ihtiyac-kredileri", "rates": []},
+    {"id": "yapikredi", "name": "Yapı Kredi", "url": "https://www.yapikredi.com.tr/bireysel-bankacilik/krediler/bireysel-ihtiyac-kredisi", "rates": []},
+    {"id": "ziraat", "name": "Ziraat Bankası", "url": "https://www.ziraatbank.com.tr/tr/bireysel/basvurular/bireysel-kredi-basvurulari/tuketici-kredisi", "rates": []}
+  ]
+}

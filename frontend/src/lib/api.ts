@@ -4,7 +4,7 @@
  * Requires NEXT_PUBLIC_API_URL environment variable to be set.
  * Handles JWT authentication, 401 auto-logout, and structured error responses.
  */
-import { ApplicationFormData, CreditEvaluationResponse, CustomerRecord, FairnessReport, MiningReport, LoginResponse, RegisterRequest, RegisterResponse, DashboardStats, HistoryResponse } from "@/types";
+import { AdminUser, ApplicationFormData, AuditEntry, BatchResult, CreditEvaluationResponse, CustomerRecord, FairnessReport, MiningReport, LoginResponse, RegisterRequest, RegisterResponse, DashboardStats, HistoryResponse } from "@/types";
 import { useAuthStore } from "@/lib/store";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL;
@@ -98,8 +98,8 @@ export async function getHealth(): Promise<{ status: string; uptime_seconds: num
 /**
  * Get Applications History
  */
-export async function getApplicationsHistory(limit = 20): Promise<HistoryResponse> {
-  return fetchApi<HistoryResponse>(`/api/v2/applications/history?limit=${limit}`);
+export async function getApplicationsHistory(limit = 20, needsReview = false): Promise<HistoryResponse> {
+  return fetchApi<HistoryResponse>(`/api/v2/applications/history?limit=${limit}${needsReview ? "&needs_review=1" : ""}`);
 }
 
 /**
@@ -198,6 +198,44 @@ const REGISTER_ERROR_TR: Record<string, string> = {
   "email already exists": "Bu e-posta adresi zaten kayıtlı.",
 };
 
+function toTurkish(err: unknown): unknown {
+  return err instanceof ApiError ? new ApiError(REGISTER_ERROR_TR[err.message] ?? err.message, err.status) : err;
+}
+
+/* --- Administration (the backend accepts these only from admins) --- */
+
+export async function getUsers(): Promise<AdminUser[]> {
+  return (await fetchApi<{ users: AdminUser[] }>("/auth/admin/users")).users;
+}
+
+export async function getAuditLog(): Promise<AuditEntry[]> {
+  return (await fetchApi<{ entries: AuditEntry[] }>("/auth/admin/audit-log")).entries;
+}
+
+export async function createUser(data: { username: string; email: string; password: string; role: string }): Promise<void> {
+  try {
+    await fetchApi("/auth/admin/create-user", { method: "POST", body: JSON.stringify(data) });
+  } catch (err) {
+    throw toTurkish(err);
+  }
+}
+
+export async function updateUser(id: number, changes: { role?: string; is_active?: boolean; new_password?: string }): Promise<void> {
+  await fetchApi(`/auth/admin/users/${id}`, { method: "PATCH", body: JSON.stringify(changes) });
+}
+
+export async function overrideDecision(applicationId: number, decision: "ONAYLANDI" | "REDDEDİLDİ", reason: string): Promise<void> {
+  await fetchApi("/override", {
+    method: "POST",
+    body: JSON.stringify({ application_id: applicationId, new_decision: decision, reason }),
+  });
+}
+
+/** Scores the rows of a CSV file, or the built-in sample; nothing is stored. */
+export async function evaluateBatch(source: { csv: string } | { sample: true }): Promise<BatchResult> {
+  return fetchApi<BatchResult>("/api/v2/batch-evaluate", { method: "POST", body: JSON.stringify(source) });
+}
+
 /**
  * Register a new user (self-signup always gets the 'analyst' role on the backend)
  */
@@ -248,13 +286,8 @@ export async function updateProfile(email: string): Promise<{ message: string; e
   });
 }
 
-/** Example instalments of several banks for a TL amount. */
-export async function getBankOffers(payload: {
-  amount?: number | string;
-  term_months?: number;
-  risk_score?: number;
-  decision?: string;
-}) {
+/** Instalments of a lira loan at the rates published by the banks. */
+export async function getBankOffers(payload: { amount: string; term_months: number }) {
   return fetchApi<import("@/types").BankOffersResponse>("/api/v2/bank-offers", {
     method: "POST",
     body: JSON.stringify(payload),

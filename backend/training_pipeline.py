@@ -31,7 +31,14 @@ from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.metrics import make_scorer
-from app.utils.data_utils import TARGET_COL, load_credit_data, remove_leakage_columns, build_feature_lists, clean_outliers, engineer_features
+from app.utils.data_utils import (
+    TARGET_COL,
+    load_credit_data,
+    remove_leakage_columns,
+    build_feature_lists,
+    clean_records,
+    engineer_features,
+)
 from app.ml.model_constants import PRODUCTION_MODEL_PATH, PRODUCTION_META_PATH
 
 RANDOM_STATE = 42
@@ -41,27 +48,32 @@ META_PATH = PRODUCTION_META_PATH
 
 def load_data(csv_path: str) -> pd.DataFrame:
     df = load_credit_data(csv_path)
-    df = clean_outliers(df)
+    df = clean_records(df)
     df = engineer_features(df)
     return remove_leakage_columns(df)
 
 
 def build_pipeline(cat_cols, num_cols) -> Pipeline:
-    numeric_transformer = Pipeline(steps=[
-        ("imputer", SimpleImputer(strategy="median")),
-        ("scaler", StandardScaler(with_mean=False)),
-    ])
+    numeric_transformer = Pipeline(
+        steps=[
+            ("imputer", SimpleImputer(strategy="median")),
+            ("scaler", StandardScaler(with_mean=False)),
+        ]
+    )
 
-    categorical_transformer = Pipeline(steps=[
-        ("imputer", SimpleImputer(strategy="most_frequent")),
-        ("onehot", OneHotEncoder(handle_unknown="ignore")),
-    ])
+    categorical_transformer = Pipeline(
+        steps=[
+            ("imputer", SimpleImputer(strategy="most_frequent")),
+            ("onehot", OneHotEncoder(handle_unknown="ignore")),
+        ]
+    )
 
     preprocessor = ColumnTransformer(
         transformers=[
             ("num", numeric_transformer, num_cols),
             ("cat", categorical_transformer, cat_cols),
-        ], remainder="drop"
+        ],
+        remainder="drop",
     )
 
     clf = RandomForestClassifier(
@@ -79,25 +91,30 @@ def build_pipeline(cat_cols, num_cols) -> Pipeline:
 
 
 def build_pipeline_xgb(cat_cols, num_cols, scale_pos_weight=1.0) -> Pipeline:
-    numeric_transformer = Pipeline(steps=[
-        ("imputer", SimpleImputer(strategy="median")),
-        ("scaler", StandardScaler(with_mean=False)),
-    ])
+    numeric_transformer = Pipeline(
+        steps=[
+            ("imputer", SimpleImputer(strategy="median")),
+            ("scaler", StandardScaler(with_mean=False)),
+        ]
+    )
 
-    categorical_transformer = Pipeline(steps=[
-        ("imputer", SimpleImputer(strategy="most_frequent")),
-        ("onehot", OneHotEncoder(handle_unknown="ignore")),
-    ])
+    categorical_transformer = Pipeline(
+        steps=[
+            ("imputer", SimpleImputer(strategy="most_frequent")),
+            ("onehot", OneHotEncoder(handle_unknown="ignore")),
+        ]
+    )
 
     preprocessor = ColumnTransformer(
         transformers=[
             ("num", numeric_transformer, num_cols),
             ("cat", categorical_transformer, cat_cols),
-        ], remainder="drop"
+        ],
+        remainder="drop",
     )
 
     clf = xgb.XGBClassifier(
-        eval_metric='logloss',
+        eval_metric="logloss",
         use_label_encoder=False,
         scale_pos_weight=scale_pos_weight,
         n_jobs=-1,
@@ -157,11 +174,16 @@ def fit_with_cv_xgb(X, y, pipe: Pipeline):
     return grid
 
 
-def select_threshold(model: Pipeline, X_valid: pd.DataFrame, y_valid: pd.Series, 
-                    min_precision: float = 0.75, strategy: str = "f2"):
+def select_threshold(
+    model: Pipeline,
+    X_valid: pd.DataFrame,
+    y_valid: pd.Series,
+    min_precision: float = 0.75,
+    strategy: str = "f2",
+):
     """
     Select decision threshold for binary classification.
-    
+
     Args:
         model: Trained pipeline
         X_valid: Validation features
@@ -171,19 +193,21 @@ def select_threshold(model: Pipeline, X_valid: pd.DataFrame, y_valid: pd.Series,
             - "f2": Maximize F2-score (recall weight 2x precision)
             - "f1": Maximize F1-score (balanced)
             - "recall": Maximize recall with min_precision constraint
-    
+
     Returns:
         Selected threshold value
     """
     probas = model.predict_proba(X_valid)[:, 1]
     precision, recall, thresholds = precision_recall_curve(y_valid, probas)
-    
+
     # Compute F-scores
     beta = 2.0 if strategy == "f2" else 1.0  # F2 for recall emphasis
-    f_score = ((1 + beta**2) * precision * recall) / (beta**2 * precision + recall + 1e-9)
-    
+    f_score = ((1 + beta**2) * precision * recall) / (
+        beta**2 * precision + recall + 1e-9
+    )
+
     all_thresholds = np.append(thresholds, 1.0)
-    
+
     if strategy in ("f1", "f2"):
         # Choose threshold at max F-score point
         best_idx = int(np.nanargmax(f_score))
@@ -191,35 +215,45 @@ def select_threshold(model: Pipeline, X_valid: pd.DataFrame, y_valid: pd.Series,
         best_f_score = f_score[best_idx]
         print(f"  Selected threshold via {strategy.upper()}-score optimization:")
         print(f"    Threshold: {best_threshold:.4f}")
-        print(f"    Precision: {precision[best_idx]:.4f}, Recall: {recall[best_idx]:.4f}, {strategy.upper()}: {best_f_score:.4f}")
-    
+        print(
+            f"    Precision: {precision[best_idx]:.4f}, Recall: {recall[best_idx]:.4f}, {strategy.upper()}: {best_f_score:.4f}"
+        )
+
     else:  # "recall" strategy
         # Maximize recall while keeping precision >= min_precision
         best_score = -1
         best_threshold = 0.5
         best_idx = 0
-        
+
         for idx, (p, r, t) in enumerate(zip(precision, recall, all_thresholds)):
             if p >= min_precision:
                 if r > best_score:
                     best_score = r
                     best_threshold = t
                     best_idx = idx
-        
+
         # Fallback if none met precision constraint
         if best_score < 0:
             best_idx = int(np.nanargmax(f_score))
             best_threshold = all_thresholds[best_idx]
-            print(f"  No threshold met min_precision={min_precision}, using F1-optimized threshold")
-        
-        print(f"  Selected threshold via recall optimization (min_precision={min_precision}):")
+            print(
+                f"  No threshold met min_precision={min_precision}, using F1-optimized threshold"
+            )
+
+        print(
+            f"  Selected threshold via recall optimization (min_precision={min_precision}):"
+        )
         print(f"    Threshold: {best_threshold:.4f}")
-        print(f"    Precision: {precision[best_idx]:.4f}, Recall: {recall[best_idx]:.4f}")
+        print(
+            f"    Precision: {precision[best_idx]:.4f}, Recall: {recall[best_idx]:.4f}"
+        )
 
     return float(best_threshold)
 
 
-def evaluate(model: Pipeline, X_test: pd.DataFrame, y_test: pd.Series, threshold: float):
+def evaluate(
+    model: Pipeline, X_test: pd.DataFrame, y_test: pd.Series, threshold: float
+):
     probs = model.predict_proba(X_test)[:, 1]
     y_pred = (probs >= threshold).astype(int)
 
@@ -247,7 +281,9 @@ def persist(model: Pipeline, meta: dict):
         json.dump(meta, f, ensure_ascii=False, indent=2)
 
 
-def split_dataset(X: pd.DataFrame, y: pd.Series) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, pd.Series, pd.Series, pd.Series]:
+def split_dataset(
+    X: pd.DataFrame, y: pd.Series
+) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, pd.Series, pd.Series, pd.Series]:
     """Create deterministic train/validation/test splits.
 
     Split policy (stratified):
@@ -275,8 +311,12 @@ def split_dataset(X: pd.DataFrame, y: pd.Series) -> tuple[pd.DataFrame, pd.DataF
     )
 
 
-def main(csv_path: str = "credit_risk_dataset.csv", fairness_strategy: str = "class_weight", 
-         threshold_strategy: str = "f2", min_precision: float = 0.75):
+def main(
+    csv_path: str = "credit_risk_dataset.csv",
+    fairness_strategy: str = "class_weight",
+    threshold_strategy: str = "f2",
+    min_precision: float = 0.75,
+):
     print("Loading data...")
     df = load_data(csv_path)
 
@@ -289,35 +329,47 @@ def main(csv_path: str = "credit_risk_dataset.csv", fairness_strategy: str = "cl
     X_tr, X_val, X_test, y_tr, y_val, y_test = split_dataset(X, y)
 
     print(f"Building pipeline for fairness strategy: {fairness_strategy}")
-    
+
     # Random Forest
     rf_pipe = build_pipeline(cat_cols, num_cols)
     print("Training Random Forest...")
     rf_grid = fit_with_cv(X_tr, y_tr, rf_pipe)
-    
+
     # XGBoost
     scale_pos_weight = (len(y_tr) - sum(y_tr)) / sum(y_tr)
     xgb_pipe = build_pipeline_xgb(cat_cols, num_cols, scale_pos_weight=scale_pos_weight)
     print("Training XGBoost...")
     xgb_grid = fit_with_cv_xgb(X_tr, y_tr, xgb_pipe)
-    
+
     rf_model = rf_grid.best_estimator_
     xgb_model = xgb_grid.best_estimator_
-    
+
     rf_model.fit(X_tr, y_tr)
     xgb_model.fit(X_tr, y_tr)
-    
-    rf_threshold = select_threshold(rf_model, X_val, y_val, min_precision=min_precision, strategy=threshold_strategy)
-    xgb_threshold = select_threshold(xgb_model, X_val, y_val, min_precision=min_precision, strategy=threshold_strategy)
-    
+
+    rf_threshold = select_threshold(
+        rf_model, X_val, y_val, min_precision=min_precision, strategy=threshold_strategy
+    )
+    xgb_threshold = select_threshold(
+        xgb_model,
+        X_val,
+        y_val,
+        min_precision=min_precision,
+        strategy=threshold_strategy,
+    )
+
     rf_metrics = evaluate(rf_model, X_test, y_test, rf_threshold)
     xgb_metrics = evaluate(xgb_model, X_test, y_test, xgb_threshold)
-    
+
     print("\n==== Model Comparison ====")
-    print(f"Random Forest - ROC AUC: {rf_metrics['roc_auc']:.4f}, Accuracy: {rf_metrics['accuracy']:.4f}")
-    print(f"XGBoost       - ROC AUC: {xgb_metrics['roc_auc']:.4f}, Accuracy: {xgb_metrics['accuracy']:.4f}")
-    
-    if xgb_metrics['roc_auc'] > rf_metrics['roc_auc']:
+    print(
+        f"Random Forest - ROC AUC: {rf_metrics['roc_auc']:.4f}, Accuracy: {rf_metrics['accuracy']:.4f}"
+    )
+    print(
+        f"XGBoost       - ROC AUC: {xgb_metrics['roc_auc']:.4f}, Accuracy: {xgb_metrics['accuracy']:.4f}"
+    )
+
+    if xgb_metrics["roc_auc"] > rf_metrics["roc_auc"]:
         print("Selected XGBoost as the best model.")
         best_model = xgb_model
         metrics = xgb_metrics
@@ -330,7 +382,6 @@ def main(csv_path: str = "credit_risk_dataset.csv", fairness_strategy: str = "cl
         threshold = rf_threshold
         model_name = "RandomForestClassifier"
 
-
     meta = {
         "created_at": datetime.utcnow().isoformat() + "Z",
         "version": datetime.utcnow().strftime("%Y%m%d%H%M%S"),
@@ -339,7 +390,7 @@ def main(csv_path: str = "credit_risk_dataset.csv", fairness_strategy: str = "cl
         "categorical_cols": cat_cols,
         "numeric_cols": num_cols,
         "metrics": metrics,
-        "sklearn_version": __import__('sklearn').__version__,
+        "sklearn_version": __import__("sklearn").__version__,
         "fairness_strategy": fairness_strategy,
         "threshold_strategy": threshold_strategy,
         "split_policy": {
@@ -370,18 +421,40 @@ def main(csv_path: str = "credit_risk_dataset.csv", fairness_strategy: str = "cl
 
 if __name__ == "__main__":
     import argparse
-    parser = argparse.ArgumentParser(description="Train credit risk model with fairness and precision-recall tuning")
-    parser.add_argument("--csv_path", type=str, default="credit_risk_dataset.csv", help="Path to credit risk dataset")
-    parser.add_argument("--fairness_strategy", type=str, default="class_weight", 
-                       choices=["class_weight", "threshold_tuning", "fairlearn"],
-                       help="Fairness strategy to use during training")
-    parser.add_argument("--threshold_strategy", type=str, default="f2",
-                       choices=["f1", "f2", "recall"],
-                       help="Threshold selection strategy: f2 (recall emphasis), f1 (balanced), recall (with min_precision constraint)")
-    parser.add_argument("--min_precision", type=float, default=0.75,
-                       help="Minimum acceptable precision (used with 'recall' strategy)")
+
+    parser = argparse.ArgumentParser(
+        description="Train credit risk model with fairness and precision-recall tuning"
+    )
+    parser.add_argument(
+        "--csv_path",
+        type=str,
+        default="credit_risk_dataset.csv",
+        help="Path to credit risk dataset",
+    )
+    parser.add_argument(
+        "--fairness_strategy",
+        type=str,
+        default="class_weight",
+        choices=["class_weight", "threshold_tuning", "fairlearn"],
+        help="Fairness strategy to use during training",
+    )
+    parser.add_argument(
+        "--threshold_strategy",
+        type=str,
+        default="f2",
+        choices=["f1", "f2", "recall"],
+        help="Threshold selection strategy: f2 (recall emphasis), f1 (balanced), recall (with min_precision constraint)",
+    )
+    parser.add_argument(
+        "--min_precision",
+        type=float,
+        default=0.75,
+        help="Minimum acceptable precision (used with 'recall' strategy)",
+    )
     args = parser.parse_args()
-    main(csv_path=args.csv_path, 
-         fairness_strategy=args.fairness_strategy,
-         threshold_strategy=args.threshold_strategy,
-         min_precision=args.min_precision)
+    main(
+        csv_path=args.csv_path,
+        fairness_strategy=args.fairness_strategy,
+        threshold_strategy=args.threshold_strategy,
+        min_precision=args.min_precision,
+    )
