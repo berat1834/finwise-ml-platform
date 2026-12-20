@@ -2,12 +2,13 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import { AlertCircle, CheckCircle2, Loader2, UserPlus } from "lucide-react";
-import { createUser, getApplicationsHistory, getAuditLog, getUsers, overrideDecision, updateUser } from "@/lib/api";
+import { createUser, getApplicationsHistory, getAuditLog, getFraudStats, getUsers, overrideDecision, updateUser } from "@/lib/api";
 import BatchEvaluation from "@/components/BatchEvaluation";
+import FraudStats from "@/components/FraudStats";
 import { asCurrency, formatMoney } from "@/lib/currency";
 import { formatRisk } from "@/lib/labels";
 import { useAuthStore } from "@/lib/store";
-import { AdminUser, Application, AuditEntry } from "@/types";
+import { AdminUser, Application, AuditEntry, FraudStatistics } from "@/types";
 
 const ROLES = [
   { value: "analyst", label: "Kullanıcı" },
@@ -53,6 +54,7 @@ export default function AdminView({ onChanged }: { onChanged?: () => void }) {
   const [waiting, setWaiting] = useState<Application[]>([]);
   const [onlyWaiting, setOnlyWaiting] = useState(false);
   const [audit, setAudit] = useState<AuditEntry[]>([]);
+  const [fraud, setFraud] = useState<FraudStatistics | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
@@ -64,11 +66,12 @@ export default function AdminView({ onChanged }: { onChanged?: () => void }) {
   const [reason, setReason] = useState("");
 
   const load = useCallback(async () => {
-    const [u, a, w, l] = await Promise.all([getUsers(), getApplicationsHistory(50), getApplicationsHistory(50, true), getAuditLog()]);
+    const [u, a, w, l, f] = await Promise.all([getUsers(), getApplicationsHistory(50), getApplicationsHistory(50, true), getAuditLog(), getFraudStats()]);
     setUsers(u);
     setApplications(a.applications);
     setWaiting(w.applications);
     setAudit(l);
+    setFraud(f);
   }, []);
 
   useEffect(() => {
@@ -259,6 +262,8 @@ export default function AdminView({ onChanged }: { onChanged?: () => void }) {
           </div>
         )}
       </section>
+
+      {fraud && <FraudStats stats={fraud} formatDate={formatDate} />}
 
       <BatchEvaluation />
 

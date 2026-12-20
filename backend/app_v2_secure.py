@@ -173,6 +173,7 @@ from app.models.models import db, User, Application, ManualOverride, AuditLog
 # ---------------------------------------------------------------------------
 from app.utils.data_utils import CATEGORICAL_COLS, NUMERIC_COLS
 from app.ml.inference import predict_rejection_proba
+from app.services.approval_paths import find_approval_paths
 from app.services.plain_language import (
     BORDER_WIDTH,
     FRAUD_FILTER_VERSION,
@@ -1227,6 +1228,16 @@ def simulate_improvement_options():
         base_row, route_key="simulate_improve_base"
     )
 
+    approval_paths = []
+    if original_sim["tahmin"] != "ONAYLANDI":
+        approval_paths = find_approval_paths(
+            base_row,
+            _apply_simulation_overrides,
+            PRIMARY_MODEL,
+            PRIMARY_THRESHOLD,
+            find_currency(base_overrides.get("currency")) or find_currency("USD"),
+        )
+
     # Interest rate and loan grade are excluded from the model as leakage columns,
     # so scenarios that change them could never affect the result.
     candidate_scenarios = [
@@ -1289,6 +1300,7 @@ def simulate_improvement_options():
             "base_application_id": base_application_id,
             "original": original_sim,
             "suggestions": evaluated[:3],
+            "approval_paths": approval_paths,
             "note": "Suggestions are heuristic scenario simulations only.",
         }
     )
@@ -2606,59 +2618,48 @@ def statistics():
 @jwt_required()
 @require_roles("admin")
 def fraud_stats():
-    try:
-        total = Application.query.count()
-        approved = Application.query.filter_by(decision="ONAYLANDI").count()
-        rejected = Application.query.filter_by(decision="REDDEDİLDİ").count()
-        overridden = Application.query.filter_by(is_overridden=True).count()
-    except Exception:
-        total = _stats["total"]
-        approved = _stats["approved"]
-        rejected = _stats["rejected"]
-        overridden = _stats["overridden"]
+    """How many applications the consistency rules stopped, and why."""
+    from app.services.fraud_service import RULES, FraudService
 
-    override_ratio = (overridden / total) if total > 0 else 0.0
-    rejection_ratio = (rejected / total) if total > 0 else 0.0
-    approval_ratio = (approved / total) if total > 0 else 0.0
-
-    signals = [
-        {
-            "signal_type": "Override Rate",
-            "ratio": round(override_ratio, 4),
-            "description": f"{overridden} başvuru manuel override edildi. Toplam başvuru: {total}",
-            "count": overridden,
-        },
-        {
-            "signal_type": "Rejection Rate",
-            "ratio": round(rejection_ratio, 4),
-            "description": f"{rejected} başvuru reddedildi. Onay oranı: {approval_ratio*100:.1f}%",
-            "count": rejected,
-        },
-        {
-            "signal_type": "Model Routing",
-            "ratio": (
-                round(router.canary_percent / 100.0, 4)
-                if router.canary_percent
-                else 0.0
-            ),
-            "description": f"Routing mode: {router.mode}. Canary yüklü: {'Evet' if CANARY_MODEL is not None else 'Hayır'}",
-            "count": 0,
-        },
-    ]
+    total = Application.query.count()
+    blocked = (
+        Application.query.filter_by(model_version=FRAUD_FILTER_VERSION)
+        .order_by(Application.created_at.desc(), Application.id.desc())
+        .all()
+    )
+    counts = dict.fromkeys(RULES, 0)
+    for record in blocked:
+        found = FraudService.evaluate(
+            {
+                "person_age": record.person_age,
+                "person_emp_length": record.person_emp_length,
+                "person_income": record.person_income,
+                "loan_percent_income": _loan_to_income(
+                    float(record.loan_amnt), float(record.person_income)
+                ),
+                "person_home_ownership": record.person_home_ownership,
+            }
+        )
+        for rule in found["rules"]:
+            counts[rule] += 1
 
     return jsonify(
         {
-            "status": "active",
-            "summary": {
-                "total_applications": total,
-                "approved": approved,
-                "rejected": rejected,
-                "overridden": overridden,
-                "approval_rate": f"{approval_ratio*100:.1f}%",
-                "override_rate": f"{override_ratio*100:.1f}%",
-            },
-            "fraud_signals": signals,
-            "timestamp": utcnow().isoformat(),
+            "total_applications": total,
+            "blocked": len(blocked),
+            "blocked_rate": round(len(blocked) / total, 4) if total else 0.0,
+            "rules": [
+                {"code": code, "title": title, "count": counts[code]}
+                for code, title in RULES.items()
+            ],
+            "recent": [
+                {
+                    "application_id": record.id,
+                    "created_at": record.created_at.isoformat(),
+                    "reasons": record.adverse_action_reasons or [],
+                }
+                for record in blocked[:5]
+            ],
         }
     )
 

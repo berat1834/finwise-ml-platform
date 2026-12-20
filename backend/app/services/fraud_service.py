@@ -1,10 +1,16 @@
 import os
 import random
 
+RULES = {
+    "work_years": "Çalışma süresi yaşa uymuyor",
+    "loan_too_high": "Kiracının istediği tutar gelirine göre çok yüksek",
+}
+
+
 class FraudService:
     """
-    Centralized service for evaluating credit application fraud risk.
-    Simulates checks against official data sources (e.g. Findeks/KKB, Open Banking).
+    Finds contradictory information with fixed rules. A hit is a reason to check the
+    application, not proof of fraud: the dataset has no fraud labels to learn from.
     """
 
     @classmethod
@@ -16,6 +22,7 @@ class FraudService:
         is_fraud = False
         fraud_score = 0
         reasons = []
+        rules = []
 
         try:
             person_age = int(data.get("person_age", 0))
@@ -26,7 +33,8 @@ class FraudService:
             return {
                 "is_fraud": True,
                 "score": 100,
-                "reasons": ["Girilen bilgiler okunamadı."]
+                "reasons": ["Girilen bilgiler okunamadı."],
+                "rules": [],
             }
 
         # Rule 1: Age vs Employment Length Anomaly
@@ -34,7 +42,10 @@ class FraudService:
         if person_age - person_emp_length < 18:
             is_fraud = True
             fraud_score += 80
-            reasons.append(f"{person_age} yaşındaki birinin {person_emp_length} yıl çalışmış olması mümkün görünmüyor.")
+            rules.append("work_years")
+            reasons.append(
+                f"{person_age} yaşındaki birinin {person_emp_length} yıl çalışmış olması mümkün görünmüyor."
+            )
 
         # Rule 2: Extreme Loan Percent Income without property
         # Trying to borrow > 80% of income while renting
@@ -42,7 +53,10 @@ class FraudService:
         if loan_percent_income > 0.8 and home_ownership == "RENT":
             is_fraud = True
             fraud_score += 60
-            reasons.append("Kirada oturan biri için istenen kredi, gelire göre çok yüksek.")
+            rules.append("loan_too_high")
+            reasons.append(
+                "Kirada oturan biri için istenen kredi, gelire göre çok yüksek."
+            )
 
         # Rule 3 (demo only): simulated Open Banking income mismatch.
         # The result is random, not evidence, so it must never run unless explicitly enabled.
@@ -52,11 +66,13 @@ class FraudService:
                 official_income = person_income * 0.6
                 is_fraud = True
                 fraud_score += 90
-                reasons.append(f"[DEMO] Açık Bankacılık Uyuşmazlığı: Beyan edilen gelir ({person_income} TL) ile simüle edilen kayıt ({official_income} TL) uyuşmuyor.")
+                reasons.append(
+                    f"[DEMO] Açık Bankacılık Uyuşmazlığı: Beyan edilen gelir ({person_income} TL) ile simüle edilen kayıt ({official_income} TL) uyuşmuyor."
+                )
 
         # Cap score at 100
         fraud_score = min(fraud_score, 100)
-        
+
         # If score is > 70, we flag it as critical fraud
         if fraud_score >= 70:
             is_fraud = True
@@ -64,5 +80,6 @@ class FraudService:
         return {
             "is_fraud": is_fraud,
             "score": fraud_score,
-            "reasons": reasons
+            "reasons": reasons,
+            "rules": rules,
         }

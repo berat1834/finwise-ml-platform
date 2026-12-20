@@ -91,7 +91,7 @@ export default function ResultPanel({ result, formData, record }: { result: Cred
 
         {recommendations.length > 0 && (
           <div className="mt-5 p-4 rounded-xl bg-blue-50 dark:bg-blue-900/20 text-blue-900 dark:text-blue-100">
-            <h3 className="font-bold mb-2">Ne yapabilirsiniz?</h3>
+            <h3 className="font-bold mb-2">Genel öneriler</h3>
             <ul className="list-disc pl-5 space-y-1 text-sm">
               {recommendations.map((text) => <li key={text}>{text}</li>)}
             </ul>
@@ -119,7 +119,7 @@ export default function ResultPanel({ result, formData, record }: { result: Cred
         </section>
       )}
 
-      {!blocked && <ScenarioSimulator formData={formData} />}
+      {!blocked && <ScenarioSimulator key={`paths-${result.application_id}`} formData={formData} approved={approved} />}
       {approved && <LoanCalculator key={result.application_id} initialAmount={formData.currency === "TRY" ? formData.loan_amnt : ""} />}
 
       {result.shap_top_features && result.shap_top_features.length > 0 && (

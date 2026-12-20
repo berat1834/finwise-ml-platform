@@ -57,6 +57,13 @@ async function open(page: Page, role = 'analyst') {
     '/auth/admin/audit-log': { entries: [{ id: 1, event_type: 'auth_login_success', username: 'mehmet', application_id: null, created_at: '2026-01-02T10:00:00' }] },
     '/api/v2/batch-evaluate': BATCH,
     '/api/v2/bank-offers': OFFERS,
+    '/api/v2/simulate/improvement-options': { suggestions: [], approval_paths: [
+      { code: 'lower_loan', loan_amnt: 120000, risk: 0.21 }, { code: 'higher_income', person_income: 900000, risk: 0.24 },
+    ] },
+    '/api/v2/offers/fraud-stats': {
+      total_applications: 20, blocked: 3, blocked_rate: 0.15, rules: [{ code: 'work_years', title: 'Çalışma süresi yaşa uymuyor', count: 3 }],
+      recent: [{ application_id: 9, created_at: '2026-01-02T10:00:00', reasons: ['Çelişki açıklaması.'] }],
+    },
     '/api/v2/ai-risk-assistant': { answer: 'Yanıt metni' },
   };
   await page.route(/localhost:500\d\//, async (route) => {
@@ -196,6 +203,23 @@ test('admin evaluates a file of applications', async ({ page }) => {
   await batch.getByLabel('CSV dosyası seç').setInputFiles({ name: 'a.csv', mimeType: 'text/csv', buffer: Buffer.from('person_age\n45') });
   await expect(batch.getByRole('cell', { name: '%91' })).toBeVisible();
   await expect(batch.getByText('Satır 3: Yaş 18 ile 100 arasında olmalıdır.')).toBeVisible();
+});
+
+test('a refusal shows what would be approved', async ({ page }) => {
+  await open(page);
+  await page.getByRole('button', { name: 'Orta riskli örnek' }).click();
+  await page.getByRole('button', { name: 'Başvuruyu Değerlendir' }).click();
+  const paths = page.getByRole('region', { name: 'Onay almak için ne yapabilirsiniz?' });
+  await expect(paths.getByText('120.000 TL')).toBeVisible();
+  await expect(paths.getByText('900.000 TL')).toBeVisible();
+});
+
+test('admin sees the fraud statistics', async ({ page }) => {
+  await open(page, 'admin');
+  await page.getByRole('button', { name: 'Yönetim' }).first().click();
+  const fraud = page.getByRole('region', { name: 'Dolandırıcılık (fraud) istatistikleri' });
+  await expect(fraud.getByText('Toplam 20 başvurunun %15 kadarı')).toBeVisible();
+  await expect(fraud.getByText('Çelişki açıklaması.')).toBeVisible();
 });
 
 test('a close result is marked as such', async ({ page }) => {

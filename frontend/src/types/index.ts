@@ -56,8 +56,25 @@ export interface ImprovementSuggestion {
   simulated: { tahmin: string; onay_olasiligi: number };
 }
 
+/** One change that would turn a refusal into an approval; amounts are in the entered currency. */
+export interface ApprovalPath {
+  code: string;
+  loan_amnt?: number;
+  person_income?: number;
+  risk: number;
+}
+
 export interface ImprovementOptionsResponse {
   suggestions: ImprovementSuggestion[];
+  approval_paths: ApprovalPath[];
+}
+
+export interface FraudStatistics {
+  total_applications: number;
+  blocked: number;
+  blocked_rate: number;
+  rules: { code: string; title: string; count: number }[];
+  recent: { application_id: number; created_at: string; reasons: string[] }[];
 }
 
 export interface FraudAnalysis {

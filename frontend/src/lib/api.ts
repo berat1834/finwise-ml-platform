@@ -122,6 +122,10 @@ export async function getImprovementOptions(formData: ApplicationFormData) {
   });
 }
 
+export async function getFraudStats() {
+  return fetchApi<import("@/types").FraudStatistics>("/api/v2/offers/fraud-stats");
+}
+
 /** Asks about a stored decision; without an application id only general help is returned. */
 export async function askAssistant(question: string, applicationId?: number): Promise<{ answer: string }> {
   return fetchApi<{ answer: string }>("/api/v2/ai-risk-assistant", {
