@@ -254,7 +254,7 @@ def test_expected_ratio_vote_is_deterministic():
 
 
 def test_fairness_and_drift_need_and_use_live_data(app, client, make_user, monkeypatch):
-    uid, headers = make_user("y17_user")
+    uid, headers = make_user("y17_user", role="manager")
     monkeypatch.setattr(FairnessService, "MIN_SAMPLE_SIZE", 10_000)
     monkeypatch.setattr(DriftService, "MIN_LIVE_SAMPLES", 10_000)
     report = client.get("/fairness/daily", headers=headers).get_json()

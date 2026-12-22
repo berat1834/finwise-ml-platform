@@ -65,6 +65,7 @@ async function open(page: Page, role = 'analyst') {
       recent: [{ application_id: 9, created_at: '2026-01-02T10:00:00', reasons: ['Çelişki açıklaması.'] }],
     },
     '/api/v2/ai-risk-assistant': { answer: 'Yanıt metni' },
+    '/auth/change-username': { message: 'Kullanıcı adınız güncellendi', username: 'ayse.k', access_token: 'token2' },
   };
   await page.route(/localhost:500\d\//, async (route) => {
     if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
@@ -166,7 +167,7 @@ test('TCKN lookup fills the form and the real outcome is compared', async ({ pag
 
 test('data mining screen works on a phone', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 740 });
-  await open(page);
+  await open(page, 'admin');
   await page.getByRole('navigation', { name: 'Mobil menü' }).getByRole('button', { name: 'Veri Madenciliği' }).click();
   for (const name of [/Örüntüleri bulma/, /Kural çıkarma/, /Müşteri grupları/, /Yöntemleri karşılaştırma/, /Modeli değerlendirme/, /Onay sınırını seçme/]) {
     await expect(page.getByRole('heading', { name })).toBeVisible();
@@ -185,6 +186,10 @@ test('only admins see the administration screen', async ({ page }) => {
   await open(page);
   await expect(page.getByText('ayse', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Yönetim' })).toHaveCount(0);
+  for (const name of ['Veri Madenciliği', 'Model Sağlığı', 'Raporlar']) {
+    await expect(page.getByRole('button', { name })).toHaveCount(0);
+  }
+  await expect(page.getByText('Gelir grupları arası eşitlik')).toHaveCount(0);
 
   await page.unrouteAll();
   await open(page, 'admin');
@@ -194,6 +199,9 @@ test('only admins see the administration screen', async ({ page }) => {
   // One account is the admin's own, so only the other one can be changed
   await expect(users.getByRole('button', { name: 'Hesabı kapat' })).toHaveCount(1);
   await expect(page.getByText('Giriş yaptı')).toBeVisible();
+  for (const name of ['Veri Madenciliği', 'Model Sağlığı', 'Raporlar']) {
+    await expect(page.getByRole('button', { name }).first()).toBeVisible();
+  }
 });
 
 test('admin evaluates a file of applications', async ({ page }) => {
@@ -222,6 +230,16 @@ test('admin sees the fraud statistics', async ({ page }) => {
   await expect(fraud.getByText('Çelişki açıklaması.')).toBeVisible();
 });
 
+test('a user changes their user name in the settings', async ({ page }) => {
+  await open(page);
+  await page.getByRole('button', { name: 'Ayarlar' }).first().click();
+  await page.getByLabel('Yeni kullanıcı adı').fill('ayse.k');
+  await page.getByLabel('Mevcut şifreniz').fill('Sifre12345');
+  await page.getByRole('button', { name: 'Kullanıcı Adını Değiştir' }).click();
+  await expect(page.getByText('Bundan sonra "ayse.k" ile giriş yapın.')).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem('auth_token'))).toBe('token2');
+});
+
 test('a close result is marked as such', async ({ page }) => {
   await open(page);
   await page.route(/degerlendir$/, (route) => route.request().method() === 'OPTIONS'
@@ -237,6 +255,6 @@ test('phone layout has a menu and no sideways scrolling', async ({ page }) => {
   await open(page);
   await expect(page.getByRole('heading', { name: 'Kredi Onay Durumunuzu Öğrenin' })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-  await page.getByRole('navigation', { name: 'Mobil menü' }).getByRole('button', { name: 'Raporlar' }).click();
-  await expect(page.getByRole('heading', { name: 'Raporlar' })).toBeVisible();
+  await page.getByRole('navigation', { name: 'Mobil menü' }).getByRole('button', { name: 'Ayarlar' }).click();
+  await expect(page.getByRole('heading', { name: 'Ayarlar' }).first()).toBeVisible();
 });

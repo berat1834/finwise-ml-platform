@@ -2055,6 +2055,63 @@ def auth_update_profile():
     return jsonify({"message": "Profil bilgileri güncellendi", "email": new_email}), 200
 
 
+USERNAME_PATTERN = re.compile(r"^[A-Za-z0-9._-]{3,30}$")
+
+
+@auth_bp.route("/auth/change-username", methods=["POST"])
+@jwt_required()
+@limiter.limit("10 per hour")
+def auth_change_username():
+    """Renames the account. Applications and audit entries follow the user id, not the name."""
+    identity = get_jwt_identity() or ""
+    user = _resolve_user(identity)
+    if not user:
+        return jsonify({"error": "Kullanıcı bulunamadı"}), 404
+
+    data = request.get_json(silent=True) or {}
+    new_username = str(data.get("new_username", "")).strip()
+    if not check_password_hash(user.password_hash, str(data.get("password", ""))):
+        _write_audit_event(
+            event_type="auth_change_username_failed_wrong_password",
+            identity=identity,
+            status_code=400,
+        )
+        return jsonify({"error": "Şifreniz hatalı"}), 400
+    if not USERNAME_PATTERN.match(new_username):
+        return (
+            jsonify(
+                {
+                    "error": "Kullanıcı adı 3-30 karakter olmalı; yalnızca harf, rakam, nokta, tire ve alt çizgi içerebilir"
+                }
+            ),
+            400,
+        )
+    if new_username == user.username:
+        return jsonify({"error": "Yeni kullanıcı adı mevcut adla aynı"}), 400
+    taken = User.query.filter(
+        db.func.lower(User.username) == new_username.lower(), User.id != user.id
+    ).first()
+    if taken:
+        return jsonify({"error": "Bu kullanıcı adı alınmış"}), 409
+
+    old_username = user.username
+    user.username = new_username
+    db.session.commit()
+    _write_audit_event(
+        event_type="auth_change_username_success",
+        identity=new_username,
+        detail={"old_username": old_username, "new_username": new_username},
+    )
+    # The token names the user, so the session needs a new one
+    return jsonify(
+        {
+            "message": "Kullanıcı adınız güncellendi",
+            "username": new_username,
+            "access_token": _issue_token(user),
+        }
+    )
+
+
 # ---------------------------------------------------------------------------
 # BANK OFFERS endpoint (/api/v2/bank-offers)
 # ---------------------------------------------------------------------------
@@ -2143,6 +2200,7 @@ def batch_evaluate():
 
 @dashboard_bp.route("/api/v2/data-mining/report")
 @jwt_required()
+@require_roles("manager", "admin")
 def data_mining_report():
     """Precomputed data mining results, see build_mining_report.py."""
     from app.services.mining_service import load_report
@@ -2747,6 +2805,7 @@ def manual_override():
 
 @compliance_bp.route("/fairness/daily")
 @jwt_required()
+@require_roles("manager", "admin")
 def fairness_daily():
     """Return the fairness summary computed from the most recent decisions."""
     from app.services.fairness_service import FairnessService
@@ -2982,6 +3041,7 @@ def dashboard_stats():
 
 @dashboard_bp.route("/api/v2/monitoring/drift", methods=["GET"])
 @jwt_required()
+@require_roles("manager", "admin")
 def get_model_drift():
     """Returns population stability index (PSI) and feature-level drift metrics."""
     from app.services.drift_service import DriftService
@@ -2998,6 +3058,7 @@ def get_model_drift():
 
 @dashboard_bp.route("/api/v2/monitoring/drift/recalculate", methods=["POST"])
 @jwt_required()
+@require_roles("manager", "admin")
 def recalculate_model_drift():
     """Forces fresh re-computation of drift analysis."""
     from app.services.drift_service import DriftService

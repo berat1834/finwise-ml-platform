@@ -14,8 +14,17 @@ def test_endpoints_require_login(client):
     assert client.get("/customer/12345678901").status_code == 401
 
 
-def test_report_is_consistent(client, auth_headers):
-    report = client.get("/api/v2/data-mining/report", headers=auth_headers).get_json()
+def test_report_is_for_bank_staff(client, auth_headers):
+    assert (
+        client.get("/api/v2/data-mining/report", headers=auth_headers).status_code
+        == 403
+    )
+
+
+def test_report_is_consistent(client, admin_auth_headers):
+    report = client.get(
+        "/api/v2/data-mining/report", headers=admin_auth_headers
+    ).get_json()
     prep, cm = report["preparation"], report["evaluation"]["confusion"]
     assert (
         report["dataset"]["rows"]

@@ -25,6 +25,8 @@ const EVENTS: Record<string, string> = {
   auth_change_password_success: "Şifresini değiştirdi",
   auth_change_password_failed_wrong_current: "Şifre değiştiremedi (mevcut şifre yanlış)",
   auth_update_profile_success: "E-postasını güncelledi",
+  auth_change_username_success: "Kullanıcı adını değiştirdi",
+  auth_change_username_failed_wrong_password: "Kullanıcı adını değiştiremedi (şifre yanlış)",
   auth_admin_create_user_success: "Kullanıcı ekledi",
   auth_admin_update_user: "Kullanıcı bilgisini değiştirdi",
   prediction_created: "Başvuru değerlendirdi",

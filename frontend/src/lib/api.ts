@@ -283,6 +283,17 @@ export async function changePassword(old_password: string, new_password: string)
 /**
  * Kullanıcı profil bilgilerini (e-posta vb.) günceller.
  */
+/** Renames the account; the old token names the old user, so a new one replaces it. */
+export async function changeUsername(new_username: string, password: string): Promise<{ message: string; username: string }> {
+  const res = await fetchApi<{ message: string; username: string; access_token: string }>("/auth/change-username", {
+    method: "POST",
+    body: JSON.stringify({ new_username, password }),
+  });
+  const { role } = useAuthStore.getState();
+  useAuthStore.getState().login(res.access_token, res.username, role ?? "analyst");
+  return res;
+}
+
 export async function updateProfile(email: string): Promise<{ message: string; email: string }> {
   return fetchApi<{ message: string; email: string }>("/auth/update-profile", {
     method: "PUT",

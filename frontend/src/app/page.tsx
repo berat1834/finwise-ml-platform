@@ -37,7 +37,10 @@ export default function Dashboard() {
   const [activeTab, setActiveTab] = useState<TabId>("dashboard");
   // Display only; the backend checks the role on every request
   const isAdmin = role === "admin";
-  const tabs = TABS.filter((tab) => tab.id !== "admin" || isAdmin);
+  const isStaff = isAdmin || role === "manager";
+  // An applicant sees only their own application; analyses and reports are the bank's
+  const STAFF_TABS = ["mining", "model", "reports"];
+  const tabs = TABS.filter((tab) => (tab.id !== "admin" || isAdmin) && (!STAFF_TABS.includes(tab.id) || isStaff));
   
   // Login State
   const [authView, setAuthView] = useState<'login' | 'register'>('login');
@@ -254,26 +257,26 @@ export default function Dashboard() {
 
         {activeTab === 'dashboard' && (
           <>
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 print:hidden">
+            <div className={`grid grid-cols-2 gap-4 print:hidden ${isStaff ? "lg:grid-cols-4" : "lg:grid-cols-3"}`}>
               <StatCard title="Toplam başvuru" value={dashboardStats ? String(dashboardStats.total_applications) : "—"} hint={isAdmin ? "Tüm kullanıcıların" : "Sizin değerlendirdikleriniz"} icon={<CreditCard className="text-brand-600" size={20} />} />
               <StatCard title="Onay oranı" value={dashboardStats?.total_applications ? `%${dashboardStats.approval_rate}` : "—"} hint="Uygun bulunan başvuruların payı" icon={<TrendingUp className="text-emerald-600" size={20} />} />
               <StatCard title="Onaylanan tutar" value={dashboardStats?.total_volume ?? "—"} hint="Uygun bulunan kredilerin toplamı" icon={<Wallet className="text-brand-600" size={20} />} />
-              <StatCard
+              {isStaff && <StatCard
                 title="Gelir grupları arası eşitlik"
                 value={typeof dashboardStats?.di_score === "number" ? formatPercent(dashboardStats.di_score) : "Veri az"}
                 hint={typeof dashboardStats?.di_score === "number"
                   ? (dashboardStats.di_score >= 0.8 ? "İyi: %80 ve üzeri yeterli" : "Dikkat: en az %80 olmalı")
                   : "En az 100 başvuru gerekir"}
                 icon={<ShieldCheck className="text-amber-600" size={20} />}
-              />
+              />}
             </div>
             <ApplicationForm key={opened.count} initialData={opened.application} onEvaluated={fetchData} />
           </>
         )}
-        {activeTab === 'mining' && <DataMiningView />}
-        {activeTab === 'model' && <ModelAnalysisView />}
+        {activeTab === 'mining' && isStaff && <DataMiningView />}
+        {activeTab === 'model' && isStaff && <ModelAnalysisView />}
         {activeTab === 'admin' && isAdmin && <AdminView onChanged={fetchData} />}
-        {activeTab === 'reports' && <ReportsView />}
+        {activeTab === 'reports' && isStaff && <ReportsView />}
         {activeTab === 'settings' && <SettingsView />}
 
       </main>
