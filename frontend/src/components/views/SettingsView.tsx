@@ -148,8 +148,8 @@ export default function SettingsView() {
   const handleDownloadData = async () => {
     setPrivacyMessage(null);
     try {
-      await downloadMyData();
-      setPrivacyMessage({ ok: true, text: "Verileriniz indirildi." });
+      const filename = await downloadMyData();
+      setPrivacyMessage({ ok: true, text: `"${filename}" dosyasının indirilmesi başlatıldı. Tarayıcınızın indirilenler listesinde görünmüyorsa tekrar deneyin.` });
     } catch (err: unknown) {
       setPrivacyMessage({ ok: false, text: err instanceof Error ? err.message : "Veriler indirilemedi." });
     }
@@ -497,6 +497,13 @@ export default function SettingsView() {
           {/* KVKK */}
           <section aria-label="Kişisel verilerim" className="bg-white dark:bg-dark-800 p-6 rounded-2xl border border-slate-200 dark:border-dark-700 shadow-sm space-y-4">
             <h3 className="text-lg font-bold text-slate-800 dark:text-white border-b border-slate-100 dark:border-dark-700 pb-3">Kişisel verilerim (KVKK)</h3>
+            <p className="text-sm text-slate-600 dark:text-slate-300">
+              KVKK&apos;ya göre hakkınızda hangi bilgilerin saklandığını öğrenme hakkınız var. <strong>Verilerimi indir</strong> düğmesi bunların tamamını tek bir dosyaya koyar: hesap bilgileriniz (kullanıcı adı, e-posta, üyelik ve son giriş tarihi, onayladığınız aydınlatma metni) ve yaptığınız tüm başvurular (girdiğiniz bilgiler, sonuç ve risk).
+              Şifreniz dosyada yoktur, çünkü yalnızca geri çevrilemeyen bir özeti saklanır.
+            </p>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Dosya JSON biçimindedir: Not Defteri gibi bir metin düzenleyiciyle okunabilir, başka bir programa da aktarılabilir. Hesabınızı silmeden önce bir kopyasını saklamak için de kullanabilirsiniz.
+            </p>
             <div className="flex flex-wrap gap-2">
               <button type="button" onClick={() => setShowNotice(true)} className="px-4 py-2 rounded-xl border border-slate-300 dark:border-dark-600 text-sm font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-dark-700">Aydınlatma Metni&apos;ni oku</button>
               <button type="button" onClick={handleDownloadData} className="px-4 py-2 rounded-xl border border-slate-300 dark:border-dark-600 text-sm font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-dark-700">Verilerimi indir</button>

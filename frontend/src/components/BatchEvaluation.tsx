@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import { AlertCircle, Download, FileSpreadsheet, Loader2, Upload } from "lucide-react";
 import { evaluateBatch } from "@/lib/api";
+import { saveFile } from "@/lib/download";
 import { formatPercent, formatRisk } from "@/lib/labels";
 import { BatchResult } from "@/types";
 
@@ -17,12 +18,7 @@ function downloadCsv(result: BatchResult) {
   const lines = result.items.map((i) => [i.line, i.age, i.income, i.amount, `${Math.round(i.risk * 100)}`, i.approved ? "Uygun" : "Uygun değil", outcomeText(i.defaulted)].join(";"));
   const text = ["Satır;Yaş;Yıllık gelir ($);Kredi ($);Risk (%);Sonuç;Gerçekte", ...lines].join("\r\n");
   // The mark makes Excel read Turkish letters correctly
-  const url = URL.createObjectURL(new Blob(["\ufeff", text], { type: "text/csv;charset=utf-8" }));
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = "toplu_degerlendirme.csv";
-  link.click();
-  URL.revokeObjectURL(url);
+  saveFile(new Blob(["\ufeff", text], { type: "text/csv;charset=utf-8" }), "toplu_degerlendirme.csv");
 }
 
 export default function BatchEvaluation() {

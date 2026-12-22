@@ -6,6 +6,8 @@
  */
 import { AdminUser, ApplicationFormData, AuditEntry, BatchResult, CreditEvaluationResponse, CustomerRecord, FairnessReport, MiningReport, LoginResponse, RegisterRequest, RegisterResponse, DashboardStats, HistoryResponse } from "@/types";
 import { useAuthStore } from "@/lib/store";
+import { saveFile } from "@/lib/download";
+import { valueLabel } from "@/lib/labels";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL;
 
@@ -151,14 +153,7 @@ export async function downloadApplicationPdf(applicationId: number): Promise<voi
   });
   if (res.status === 401) useAuthStore.getState().logout();
   if (!res.ok) throw new ApiError("Rapor indirilemedi. Lütfen tekrar deneyin.", res.status);
-  const url = URL.createObjectURL(await res.blob());
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = `FinWise_Kredi_Raporu_${applicationId}.pdf`;
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  URL.revokeObjectURL(url);
+  saveFile(await res.blob(), `FinWise_Kredi_Raporu_${applicationId}.pdf`);
 }
 
 export async function getDashboardStats(): Promise<DashboardStats> {
@@ -285,17 +280,56 @@ export async function changePassword(old_password: string, new_password: string)
 /**
  * Kullanıcı profil bilgilerini (e-posta vb.) günceller.
  */
-/** KVKK: downloads everything stored about the user as a JSON file. */
-export async function downloadMyData(): Promise<void> {
-  const data = await fetchApi<unknown>("/auth/my-data");
-  const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = `finwise-verilerim-${new Date().toISOString().slice(0, 10)}.json`;
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  URL.revokeObjectURL(url);
+interface MyData {
+  generated_at: string;
+  account: { username: string; email: string; role: string; created_at: string | null; last_login: string | null; privacy_notice_version: string | null; privacy_notice_accepted_at: string | null };
+  applications: {
+    id: number; created_at: string | null; applicant_name: string | null; currency: string; person_age: number; person_income: number;
+    person_emp_length: number; person_home_ownership: string; loan_amnt: number; loan_intent: string;
+    cb_person_cred_hist_length: number; cb_person_default_on_file: string; decision: string; risk: number | null;
+  }[];
+}
+
+const dateText = (value: string | null) => (value ? new Date(`${value.replace(/Z$/, "")}Z`).toLocaleString("tr-TR") : "Yok");
+
+/**
+ * KVKK: everything stored about the user, as a JSON file with Turkish headings so that it
+ * can be read in any text editor and still be used by another program. Returns the file name.
+ */
+export async function downloadMyData(): Promise<string> {
+  const data = await fetchApi<MyData>("/auth/my-data");
+  const currency = (code: string) => (code === "TRY" ? "TL" : "$");
+  const readable = {
+    "Açıklama": "FinWise'da sizin hakkınızda saklanan bilgilerin tamamı (KVKK m. 11). Şifreniz geri çevrilemeyen bir özet olarak saklandığı için bu dosyada yoktur.",
+    "Oluşturulma tarihi": dateText(data.generated_at),
+    "Hesap": {
+      "Kullanıcı adı": data.account.username,
+      "E-posta": data.account.email,
+      "Üyelik tarihi": dateText(data.account.created_at),
+      "Son giriş": dateText(data.account.last_login),
+      "Onaylanan aydınlatma metni": data.account.privacy_notice_version ?? "Yok",
+      "Onay tarihi": dateText(data.account.privacy_notice_accepted_at),
+    },
+    [`Başvurular (${data.applications.length})`]: data.applications.map((a) => ({
+      "Başvuru no": a.id,
+      "Tarih": dateText(a.created_at),
+      // An empty name is stored as an internal label such as "Başvuru #1a2b"
+      "Ad soyad": !a.applicant_name || a.applicant_name.startsWith("Başvuru #") ? "Yazılmamış" : a.applicant_name,
+      "Yaş": a.person_age,
+      "Yıllık gelir": `${Math.round(a.person_income).toLocaleString("tr-TR")} ${currency(a.currency)}`,
+      "Çalışma süresi (yıl)": a.person_emp_length,
+      "Ev durumu": valueLabel(a.person_home_ownership),
+      "İstenen kredi": `${Math.round(a.loan_amnt).toLocaleString("tr-TR")} ${currency(a.currency)}`,
+      "Kredi amacı": valueLabel(a.loan_intent),
+      "Kredi geçmişi (yıl)": a.cb_person_cred_hist_length,
+      "Geçmişte ödenmemiş borç": a.cb_person_default_on_file === "Y" ? "Var" : "Yok",
+      "Sonuç": a.decision === "ONAYLANDI" ? "Uygun" : "Uygun değil",
+      "Geri ödenmeme riski": a.risk === null ? "Hesaplanmadı" : `%${Math.round(a.risk * 100)}`,
+    })),
+  };
+  const filename = `finwise-verilerim-${new Date().toISOString().slice(0, 10)}.json`;
+  saveFile(new Blob([JSON.stringify(readable, null, 2)], { type: "application/json" }), filename);
+  return filename;
 }
 
 /** KVKK: deletes the account and its applications, then ends the session. */
