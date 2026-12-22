@@ -1949,6 +1949,29 @@ def auth_me():
     except Exception:
         pass
 
+    # Like online banking: the previous login and what happened since, so the person
+    # notices a login that was not theirs
+    logins = (
+        AuditLog.query.filter(
+            AuditLog.user_id == user.id,
+            AuditLog.event_type.in_(["auth_login_success", "auth_login_failed"]),
+        )
+        .order_by(AuditLog.created_at.desc(), AuditLog.id.desc())
+        .limit(10)
+        .all()
+    )
+    successes = [e for e in logins if e.event_type == "auth_login_success"]
+    previous = successes[1].created_at if len(successes) > 1 else None
+    failed_since = (
+        AuditLog.query.filter(
+            AuditLog.user_id == user.id,
+            AuditLog.event_type == "auth_login_failed",
+            AuditLog.created_at > previous,
+        ).count()
+        if previous
+        else 0
+    )
+
     return jsonify(
         {
             "id": user.id,
@@ -1967,6 +1990,16 @@ def auth_me():
                 else None
             ),
             "evaluated_count": evaluated_count,
+            "previous_login": previous.isoformat() if previous else None,
+            "failed_logins_since_previous": failed_since,
+            "recent_logins": [
+                {
+                    "at": e.created_at.isoformat(),
+                    "success": e.event_type == "auth_login_success",
+                    "ip": e.ip_address,
+                }
+                for e in logins
+            ],
         }
     )
 
@@ -2040,6 +2073,9 @@ def auth_update_profile():
         return jsonify({"error": "Kullanıcı bulunamadı"}), 404
 
     data = request.get_json(silent=True) or {}
+    # The e-mail identifies the account, so changing it needs the password too
+    if not check_password_hash(user.password_hash, str(data.get("password", ""))):
+        return jsonify({"error": "Şifreniz hatalı"}), 400
     new_email = _sanitize(data.get("email", "")).strip().lower()
 
     if not new_email or not _is_valid_email(new_email):

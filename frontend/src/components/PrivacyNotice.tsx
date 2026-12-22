@@ -9,7 +9,7 @@ export const PRIVACY_NOTICE_VERSION = "2026-12-22";
 const SECTIONS: { title: string; body: React.ReactNode }[] = [
   {
     title: "1. Veri sorumlusu",
-    body: <p>FinWise bir üniversite ders projesidir; banka ya da şirket değildir. Veri sorumlusu projenin geliştiricisi [Ad Soyad, iletişim e-postası]&apos;dır.</p>,
+    body: <p>FinWise bir üniversite ders projesidir; banka ya da şirket değildir. Veri sorumlusu projenin geliştiricisi Berat&apos;tır. İletişim: <a href="mailto:beratbaylan123@gmail.com" className="underline">beratbaylan123@gmail.com</a></p>,
   },
   {
     title: "2. Hangi verilerinizi işliyoruz?",

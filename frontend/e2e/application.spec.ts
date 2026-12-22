@@ -240,9 +240,10 @@ test('admin sees the fraud statistics', async ({ page }) => {
 test('a user changes their user name in the settings', async ({ page }) => {
   await open(page);
   await page.getByRole('button', { name: 'Ayarlar' }).first().click();
-  await page.getByLabel('Yeni kullanıcı adı').fill('ayse.k');
-  await page.getByLabel('Mevcut şifreniz').fill('Sifre12345');
-  await page.getByRole('button', { name: 'Kullanıcı Adını Değiştir' }).click();
+  const rename = page.getByRole('form', { name: 'Kullanıcı adını değiştir' });
+  await rename.getByLabel('Yeni kullanıcı adı').fill('ayse.k');
+  await rename.getByLabel('Mevcut şifreniz').fill('Sifre12345');
+  await rename.getByRole('button', { name: 'Kullanıcı Adını Değiştir' }).click();
   await expect(page.getByText('Bundan sonra "ayse.k" ile giriş yapın.')).toBeVisible();
   expect(await page.evaluate(() => localStorage.getItem('auth_token'))).toBe('token2');
 });

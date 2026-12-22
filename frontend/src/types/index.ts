@@ -246,6 +246,9 @@ export interface UserProfile {
   created_at: string | null;
   last_login: string | null;
   evaluated_count: number;
+  previous_login: string | null;
+  failed_logins_since_previous: number;
+  recent_logins: { at: string; success: boolean; ip: string | null }[];
 }
 
 /** Amounts are lira. */

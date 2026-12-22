@@ -24,6 +24,15 @@ import { getUserProfile, changePassword, changeUsername, deleteAccount, download
 import PrivacyNoticeDialog from "@/components/PrivacyNotice";
 import { UserProfile } from "@/types";
 
+/** The API sends UTC times without a zone marker */
+function utcDate(value: string): Date {
+  return new Date(/[zZ]|[+-]\d\d:\d\d$/.test(value) ? value : `${value}Z`);
+}
+
+function dateTime(value: string): string {
+  return utcDate(value).toLocaleString("tr-TR", { dateStyle: "short", timeStyle: "short" });
+}
+
 function getPasswordRules(password: string) {
   return [
     { label: "En az 10 karakter", ok: password.length >= 10 },
@@ -47,6 +56,7 @@ export default function SettingsView() {
 
   // Edit email state
   const [emailInput, setEmailInput] = useState("");
+  const [emailPassword, setEmailPassword] = useState("");
   const [isUpdatingEmail, setIsUpdatingEmail] = useState(false);
   const [emailSuccess, setEmailSuccess] = useState("");
   const [emailError, setEmailError] = useState("");
@@ -114,8 +124,9 @@ export default function SettingsView() {
 
     setIsUpdatingEmail(true);
     try {
-      const res = await updateProfile(emailInput.trim());
+      const res = await updateProfile(emailInput.trim(), emailPassword);
       setEmailSuccess(res.message || "E-posta başarıyla güncellendi.");
+      setEmailPassword("");
       if (profile) {
         setProfile({ ...profile, email: res.email });
       }
@@ -219,7 +230,7 @@ export default function SettingsView() {
             <Settings className="text-brand-500" /> Ayarlar
           </h2>
           <p className="text-slate-500 dark:text-slate-400 mt-1 text-sm">
-            E-posta adresinizi, şifrenizi ve ekran temasını buradan değiştirin.
+            Hesap bilgilerinizi, güvenliğinizi ve kişisel verilerinizi buradan yönetin.
           </p>
         </div>
         <button
@@ -239,7 +250,7 @@ export default function SettingsView() {
               <div className="w-20 h-20 rounded-2xl bg-gradient-to-tr from-brand-600 to-brand-400 flex items-center justify-center text-white text-3xl font-black shadow-glow mb-4 uppercase">
                 {(profile?.username || authUsername || "K")[0]}
               </div>
-              <h3 className="text-xl font-bold text-slate-900 dark:text-white capitalize">
+              <h3 className="text-xl font-bold text-slate-900 dark:text-white">
                 {profile?.username || authUsername || "Kullanıcı"}
               </h3>
               <span className={`mt-2 px-3 py-1 rounded-full text-xs font-bold ${currentRole.color}`}>
@@ -268,7 +279,7 @@ export default function SettingsView() {
 
                 <div className="flex items-center justify-between text-slate-600 dark:text-slate-300">
                   <span className="flex items-center gap-2 text-slate-400">
-                    <Activity size={16} /> İncelenen Başvuru
+                    <Activity size={16} /> {(profile?.role || authRole) === "analyst" ? "Başvurularım" : "Değerlendirdiğim başvuru"}
                   </span>
                   <span className="font-semibold text-brand-600 dark:text-brand-400">
                     {profile?.evaluated_count || 0} adet
@@ -280,18 +291,23 @@ export default function SettingsView() {
                     <Calendar size={16} /> Üyelik Tarihi
                   </span>
                   <span className="text-xs font-medium">
-                    {profile?.created_at ? new Date(profile.created_at).toLocaleDateString('tr-TR') : "—"}
+                    {profile?.created_at ? utcDate(profile.created_at).toLocaleDateString("tr-TR") : "—"}
                   </span>
                 </div>
 
                 <div className="flex items-center justify-between text-slate-600 dark:text-slate-300">
                   <span className="flex items-center gap-2 text-slate-400">
-                    <Clock size={16} /> Son Giriş
+                    <Clock size={16} /> Önceki giriş
                   </span>
                   <span className="text-xs font-medium">
-                    {profile?.last_login ? new Date(profile.last_login).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' }) : "Az önce"}
+                    {profile?.previous_login ? dateTime(profile.previous_login) : "İlk girişiniz"}
                   </span>
                 </div>
+                {(profile?.failed_logins_since_previous ?? 0) > 0 && (
+                  <p role="alert" className="p-2.5 rounded-xl bg-amber-50 dark:bg-amber-900/20 text-amber-800 dark:text-amber-200 text-xs">
+                    Önceki girişinizden bu yana {profile?.failed_logins_since_previous} hatalı şifre denemesi oldu. Siz değilseniz şifrenizi değiştirin.
+                  </p>
+                )}
               </div>
             )}
           </div>
@@ -301,14 +317,23 @@ export default function SettingsView() {
             <h4 className="font-bold text-slate-800 dark:text-white mb-3 flex items-center gap-2 text-base">
               <Mail size={18} className="text-brand-500" /> E-posta Adresi
             </h4>
-            <form onSubmit={handleUpdateEmail} className="space-y-3">
+            <form onSubmit={handleUpdateEmail} aria-label="E-posta adresini değiştir" className="space-y-3">
+              <div>
+              <label htmlFor="email-setting" className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Yeni e-posta adresi</label>
               <input
+                id="email-setting"
                 type="email"
                 value={emailInput}
                 onChange={(e) => setEmailInput(e.target.value)}
                 required
                 className="w-full px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-dark-900 border border-slate-200 dark:border-dark-700 text-slate-900 dark:text-white text-sm outline-none focus:ring-2 focus:ring-brand-500"
               />
+              </div>
+              <div>
+                <label htmlFor="email-password" className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Mevcut şifreniz</label>
+                <input id="email-password" type="password" required autoComplete="current-password" value={emailPassword} onChange={(e) => setEmailPassword(e.target.value)}
+                  className="w-full px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-dark-900 border border-slate-200 dark:border-dark-700 text-slate-900 dark:text-white text-sm outline-none focus:ring-2 focus:ring-brand-500" />
+              </div>
               {emailSuccess && <p className="text-emerald-500 text-xs font-medium">{emailSuccess}</p>}
               {emailError && <p className="text-red-500 text-xs font-medium">{emailError}</p>}
               <button
@@ -326,7 +351,7 @@ export default function SettingsView() {
             <h4 className="font-bold text-slate-800 dark:text-white mb-3 flex items-center gap-2 text-base">
               <UserIcon size={18} className="text-brand-500" /> Kullanıcı Adı
             </h4>
-            <form onSubmit={handleChangeUsername} className="space-y-3">
+            <form onSubmit={handleChangeUsername} aria-label="Kullanıcı adını değiştir" className="space-y-3">
               <div>
                 <label htmlFor="new-username-setting" className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Yeni kullanıcı adı</label>
                 <input id="new-username-setting" required minLength={3} maxLength={30} pattern="[A-Za-z0-9._\-]{3,30}" autoComplete="username" value={nameInput} onChange={(e) => setNameInput(e.target.value)} placeholder={profile?.username || authUsername || ""}
@@ -491,6 +516,23 @@ export default function SettingsView() {
                 Aktif
               </span>
             </div>
+
+            {/* Giriş geçmişi */}
+            {(profile?.recent_logins?.length ?? 0) > 0 && (
+              <div className="p-4 bg-slate-50 dark:bg-dark-900 rounded-xl">
+                <p className="font-semibold text-slate-800 dark:text-white text-sm">Son giriş denemeleri</p>
+                <p className="text-xs text-slate-500 mb-3">Tanımadığınız bir giriş görürseniz hemen şifrenizi değiştirin.</p>
+                <ul className="divide-y divide-slate-200 dark:divide-dark-700 text-sm">
+                  {(profile?.recent_logins ?? []).map((login, i) => (
+                    <li key={`${login.at}-${i}`} className="py-2 grid grid-cols-[1fr_auto] sm:grid-cols-[10rem_1fr_auto] items-center gap-x-4 gap-y-1">
+                      <span className="text-slate-700 dark:text-slate-200 tabular-nums">{dateTime(login.at)}</span>
+                      <span className="hidden sm:block text-slate-500 dark:text-slate-400 text-xs">{login.ip ? `IP ${login.ip}` : ""}</span>
+                      <span className={`text-xs font-semibold text-right ${login.success ? "text-emerald-700 dark:text-emerald-400" : "text-red-600 dark:text-red-400"}`}>{login.success ? "✓ Başarılı" : "✕ Hatalı şifre"}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
 
           </div>
 

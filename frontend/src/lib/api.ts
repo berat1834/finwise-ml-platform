@@ -349,10 +349,10 @@ export async function changeUsername(new_username: string, password: string): Pr
   return res;
 }
 
-export async function updateProfile(email: string): Promise<{ message: string; email: string }> {
+export async function updateProfile(email: string, password: string): Promise<{ message: string; email: string }> {
   return fetchApi<{ message: string; email: string }>("/auth/update-profile", {
     method: "PUT",
-    body: JSON.stringify({ email }),
+    body: JSON.stringify({ email, password }),
   });
 }
 
