@@ -1,5 +1,5 @@
 {
- "generated_at": "2026-12-20T15:02:16.378521+00:00",
+ "generated_at": "2026-12-22T16:03:51.056562+00:00",
  "model_version": "20261220150133",
  "dataset": {
   "rows": 32581,
@@ -203,6 +203,120 @@
    "count": 23034
   }
  ],
+ "associations": {
+  "min_support": 0.01,
+  "min_confidence": 0.5,
+  "max_len": 3,
+  "base_rate": 0.2188,
+  "found": 19,
+  "items": [
+   {
+    "items": [
+     "Ev=kirada",
+     "Kredi/gelir=%30 üstü"
+    ],
+    "support": 0.0722,
+    "confidence": 1.0,
+    "lift": 4.57,
+    "count": 2339
+   },
+   {
+    "items": [
+     "Amaç=ev yenileme",
+     "Ev=kirada",
+     "Gelir=düşük (44.004 $ altı)"
+    ],
+    "support": 0.0121,
+    "confidence": 1.0,
+    "lift": 4.57,
+    "count": 391
+   },
+   {
+    "items": [
+     "Amaç=borç kapatma",
+     "Gelir=düşük (44.004 $ altı)",
+     "Kredi/gelir=%30 üstü"
+    ],
+    "support": 0.0102,
+    "confidence": 0.8418,
+    "lift": 3.85,
+    "count": 330
+   },
+   {
+    "items": [
+     "Gelir=düşük (44.004 $ altı)",
+     "Kredi/gelir=%30 üstü",
+     "Çalışma=2 yıldan az"
+    ],
+    "support": 0.0165,
+    "confidence": 0.8362,
+    "lift": 3.82,
+    "count": 536
+   },
+   {
+    "items": [
+     "Amaç=sağlık",
+     "Gelir=düşük (44.004 $ altı)",
+     "Kredi/gelir=%30 üstü"
+    ],
+    "support": 0.0124,
+    "confidence": 0.8268,
+    "lift": 3.78,
+    "count": 401
+   },
+   {
+    "items": [
+     "Eski borç kaydı=var",
+     "Gelir=düşük (44.004 $ altı)",
+     "Kredi/gelir=%30 üstü"
+    ],
+    "support": 0.0108,
+    "confidence": 0.8135,
+    "lift": 3.72,
+    "count": 349
+   },
+   {
+    "items": [
+     "Amaç=borç kapatma",
+     "Kredi/gelir=%30 üstü"
+    ],
+    "support": 0.0159,
+    "confidence": 0.8069,
+    "lift": 3.69,
+    "count": 514
+   },
+   {
+    "items": [
+     "Kredi/gelir=%30 üstü",
+     "Çalışma=2 yıldan az"
+    ],
+    "support": 0.0218,
+    "confidence": 0.8007,
+    "lift": 3.66,
+    "count": 707
+   },
+   {
+    "items": [
+     "Amaç=sağlık",
+     "Kredi/gelir=%30 üstü"
+    ],
+    "support": 0.0181,
+    "confidence": 0.7905,
+    "lift": 3.61,
+    "count": 585
+   },
+   {
+    "items": [
+     "Eski borç kaydı=var",
+     "Kredi/gelir=%30 üstü"
+    ],
+    "support": 0.0174,
+    "confidence": 0.7666,
+    "lift": 3.5,
+    "count": 565
+   }
+  ]
+ },
  "segments": {
   "k": 5,
   "silhouette": 0.234,
@@ -306,6 +420,68 @@
    "income_equality": 0.5938
   }
  ],
+ "cross_validation": {
+  "folds": 5,
+  "records": 25920,
+  "items": [
+   {
+    "name": "Lojistik Regresyon",
+    "in_use": false,
+    "roc_auc_mean": 0.8033,
+    "roc_auc_std": 0.0064,
+    "f1_mean": 0.5168,
+    "f1_std": 0.0111,
+    "accuracy_mean": 0.8372,
+    "accuracy_std": 0.0032,
+    "recall_mean": 0.3982,
+    "recall_std": 0.0164
+   },
+   {
+    "name": "Karar Ağacı",
+    "in_use": false,
+    "roc_auc_mean": 0.8311,
+    "roc_auc_std": 0.0053,
+    "f1_mean": 0.6217,
+    "f1_std": 0.0106,
+    "accuracy_mean": 0.8765,
+    "accuracy_std": 0.0038,
+    "recall_mean": 0.4642,
+    "recall_std": 0.013
+   },
+   {
+    "name": "Random Forest",
+    "in_use": false,
+    "roc_auc_mean": 0.8668,
+    "roc_auc_std": 0.0026,
+    "f1_mean": 0.6634,
+    "f1_std": 0.0147,
+    "accuracy_mean": 0.8833,
+    "accuracy_std": 0.0041,
+    "recall_mean": 0.5263,
+    "recall_std": 0.0166
+   },
+   {
+    "name": "XGBoost",
+    "in_use": true,
+    "roc_auc_mean": 0.9042,
+    "roc_auc_std": 0.0038,
+    "f1_mean": 0.7158,
+    "f1_std": 0.0101,
+    "accuracy_mean": 0.8804,
+    "accuracy_std": 0.0042,
+    "recall_mean": 0.6889,
+    "recall_std": 0.0119
+   }
+  ],
+  "baseline": {
+   "name": "Herkese onay ver",
+   "accuracy_mean": 0.7812,
+   "accuracy_std": 0.0,
+   "roc_auc_mean": 0.5,
+   "f1_mean": 0.0,
+   "recall_mean": 0.0
+  }
+ },
  "threshold": 0.3,
  "limits": [
   {

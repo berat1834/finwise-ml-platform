@@ -37,6 +37,9 @@ class User(BaseModel):
     is_active = db.Column(db.Boolean, default=True)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     last_login = db.Column(db.DateTime)
+    # KVKK: which privacy notice the person confirmed reading, and when (self sign-up only)
+    privacy_notice_version = db.Column(db.String(20))
+    privacy_notice_accepted_at = db.Column(db.DateTime)
 
     # Relationships - specify foreign_keys to avoid ambiguity
     applications = db.relationship(

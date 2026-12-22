@@ -10,6 +10,7 @@ const RESULT = {
   reasons: [{ text: 'Geçmişte ödenmemiş bir borç kaydı var.', effect: 'olumsuz' }],
   adverse_action: { recommendations: ['Daha düşük bir tutar deneyin'] },
   shap_top_features: [{ feature: 'loan_percent_income', contribution: 0.7 }], explanation_method: 'heuristic',
+  payment_burden: { term: 36, bank_name: 'DenizBank', monthly_rate: 2.89, instalment: 5112.11, monthly_income: 9000, share: 0.568, level: 'high' },
 };
 
 const HISTORY = {
@@ -115,11 +116,17 @@ test('amounts can be entered in lira or dollars', async ({ page }) => {
   await expect.poll(() => sent.length).toBe(1);
   expect(sent[0]).toMatchObject({ currency: 'TRY', person_income: '532000', loan_amnt: '124000' });
 
+  await expect(page.getByText('Bu bir döviz kuru değildir.')).toBeVisible();
+
+  // Switching does not convert: a converted figure would look like a wrong exchange rate
   await page.getByText('Dolar ($)', { exact: true }).click();
-  await expect(page.getByLabel('Yıllık gelir ($)')).toHaveValue('29989');
+  await expect(page.getByLabel('Yıllık gelir ($)')).toHaveValue('');
+  await expect(page.getByText('yeniden yazın')).toBeVisible();
+  await page.getByLabel('Yıllık gelir ($)').fill('30000');
+  await page.getByLabel('İstenen kredi tutarı ($)').fill('7000');
   await page.getByRole('button', { name: 'Başvuruyu Değerlendir' }).click();
   await expect.poll(() => sent.length).toBe(2);
-  expect(sent[1]).toMatchObject({ currency: 'USD', person_income: '29989' });
+  expect(sent[1]).toMatchObject({ currency: 'USD', person_income: '30000', loan_amnt: '7000' });
 });
 
 test('an approved applicant compares banks and continues on the bank site', async ({ page }) => {
@@ -169,7 +176,7 @@ test('data mining screen works on a phone', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 740 });
   await open(page, 'admin');
   await page.getByRole('navigation', { name: 'Mobil menü' }).getByRole('button', { name: 'Veri Madenciliği' }).click();
-  for (const name of [/Örüntüleri bulma/, /Kural çıkarma/, /Müşteri grupları/, /Yöntemleri karşılaştırma/, /Modeli değerlendirme/, /Onay sınırını seçme/]) {
+  for (const name of [/Örüntüleri bulma/, /Kural çıkarma/, /Birliktelik kuralları/, /Müşteri grupları/, /Yöntemleri karşılaştırma/, /Çapraz doğrulama/, /Modeli değerlendirme/, /Onay sınırını seçme/]) {
     await expect(page.getByRole('heading', { name })).toBeVisible();
   }
   const stat = (label: string) => page.locator('dl > div').filter({ hasText: label }).locator('dd');
@@ -238,6 +245,23 @@ test('a user changes their user name in the settings', async ({ page }) => {
   await page.getByRole('button', { name: 'Kullanıcı Adını Değiştir' }).click();
   await expect(page.getByText('Bundan sonra "ayse.k" ile giriş yapın.')).toBeVisible();
   expect(await page.evaluate(() => localStorage.getItem('auth_token'))).toBe('token2');
+});
+
+test('a lira result shows the instalment burden', async ({ page }) => {
+  await open(page);
+  await page.getByRole('button', { name: 'Orta riskli örnek' }).click();
+  await page.getByRole('button', { name: 'Başvuruyu Değerlendir' }).click();
+  const burden = page.getByRole('region', { name: 'Taksit yükü' });
+  await expect(burden.getByText('5.112 TL')).toBeVisible();
+  await expect(burden.getByText(/Yüksek: taksit gelirinizin yarısından fazlası/)).toBeVisible();
+});
+
+test('settings offer the privacy rights', async ({ page }) => {
+  await open(page);
+  await page.getByRole('button', { name: 'Ayarlar' }).first().click();
+  const privacy = page.getByRole('region', { name: 'Kişisel verilerim' });
+  await expect(privacy.getByRole('button', { name: 'Verilerimi indir' })).toBeVisible();
+  await expect(privacy.getByRole('button', { name: 'Hesabımı kalıcı olarak sil' })).toBeDisabled();
 });
 
 test('a close result is marked as such', async ({ page }) => {

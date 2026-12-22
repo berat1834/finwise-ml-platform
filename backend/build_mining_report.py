@@ -17,6 +17,17 @@ from pathlib import Path
 import joblib
 import numpy as np
 import pandas as pd
+from app.ml.inference import predict_rejection_proba
+from app.ml.model_constants import PRODUCTION_META_PATH, PRODUCTION_MODEL_PATH
+from app.services.apriori import credit_items, rules_for
+from app.utils.data_utils import (
+    LEAKAGE_COLS,
+    build_feature_lists,
+    clean_records,
+    engineer_features,
+    load_credit_data,
+)
+from fair_random_forest import train_fair_model
 from sklearn.base import clone
 from sklearn.cluster import KMeans
 from sklearn.ensemble import RandomForestClassifier
@@ -31,21 +42,11 @@ from sklearn.metrics import (
     roc_curve,
     silhouette_score,
 )
+from sklearn.model_selection import StratifiedKFold
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
 from sklearn.tree import DecisionTreeClassifier
-
-from app.ml.inference import predict_rejection_proba
-from app.ml.model_constants import PRODUCTION_META_PATH, PRODUCTION_MODEL_PATH
-from app.utils.data_utils import (
-    LEAKAGE_COLS,
-    build_feature_lists,
-    clean_records,
-    engineer_features,
-    load_credit_data,
-)
-from fair_random_forest import train_fair_model
-from train_credit_model import income_equality
+from train_credit_model import income_equality, xgboost_model
 from training_pipeline import RANDOM_STATE, build_pipeline, split_dataset
 
 DATA_DIR = Path(__file__).resolve().parent / "data"
@@ -151,6 +152,105 @@ def compare_algorithms(X_tr, y_tr, X_te, y_te, cat_cols, num_cols) -> list[dict]
         }
     )
     return rows
+
+
+def cross_validate(X, y, cat_cols, num_cols, threshold: float) -> dict:
+    """5-fold cross-validation on the training and validation records only.
+
+    The test records stay unseen. Each method is scored with the same limit as in the
+    comparison table, so the two can be read side by side.
+    """
+    pre = build_pipeline(cat_cols, num_cols).named_steps["pre"]
+    methods = {
+        "Lojistik Regresyon": (
+            lambda: Pipeline(
+                [("pre", clone(pre)), ("clf", LogisticRegression(max_iter=2000))]
+            ),
+            0.5,
+        ),
+        "Karar Ağacı": (
+            lambda: Pipeline(
+                [
+                    ("pre", clone(pre)),
+                    (
+                        "clf",
+                        DecisionTreeClassifier(max_depth=6, random_state=RANDOM_STATE),
+                    ),
+                ]
+            ),
+            0.5,
+        ),
+        "Random Forest": (
+            lambda: Pipeline(
+                [
+                    ("pre", clone(pre)),
+                    (
+                        "clf",
+                        RandomForestClassifier(
+                            n_estimators=200, n_jobs=-1, random_state=RANDOM_STATE
+                        ),
+                    ),
+                ]
+            ),
+            0.5,
+        ),
+        "XGBoost": (lambda: xgboost_model(cat_cols, num_cols), threshold),
+    }
+    folds = list(
+        StratifiedKFold(n_splits=5, shuffle=True, random_state=RANDOM_STATE).split(X, y)
+    )
+    rows = []
+    for name, (make, limit) in methods.items():
+        scores = {"roc_auc": [], "f1": [], "accuracy": [], "recall": []}
+        for train_idx, test_idx in folds:
+            model = make().fit(X.iloc[train_idx], y.iloc[train_idx])
+            proba = predict_rejection_proba(model, X.iloc[test_idx])
+            truth, pred = y.iloc[test_idx], proba >= limit
+            scores["roc_auc"].append(roc_auc_score(truth, proba))
+            scores["f1"].append(f1_score(truth, pred))
+            scores["accuracy"].append(accuracy_score(truth, pred))
+            scores["recall"].append(recall_score(truth, pred))
+        rows.append(
+            {
+                "name": name,
+                "in_use": name == "XGBoost",
+                **{
+                    f"{k}_{stat}": round(float(fn(v)), 4)
+                    for k, v in scores.items()
+                    for stat, fn in (("mean", np.mean), ("std", np.std))
+                },
+            }
+        )
+        print(f"  CV {name}: {rows[-1]}")
+    # Approving everyone: the accuracy any model has to beat
+    majority = np.array(
+        [1 - y.iloc[test_idx].mean() for _, test_idx in folds], dtype=float
+    )
+    return {
+        "folds": len(folds),
+        "records": int(len(X)),
+        "items": rows,
+        "baseline": {
+            "name": "Herkese onay ver",
+            "accuracy_mean": round(float(majority.mean()), 4),
+            "accuracy_std": round(float(majority.std()), 4),
+            "roc_auc_mean": 0.5,
+            "f1_mean": 0.0,
+            "recall_mean": 0.0,
+        },
+    }
+
+
+def association_rules(df: pd.DataFrame) -> dict:
+    """Apriori: which combinations of facts go together with not paying."""
+    settings = {"min_support": 0.01, "min_confidence": 0.5, "max_len": 3}
+    rules = rules_for(credit_items(df), df[TARGET], **settings)
+    return {
+        **settings,
+        "base_rate": round(float(df[TARGET].mean()), 4),
+        "found": len(rules),
+        "items": rules[:10],
+    }
 
 
 def permutation_importance(model, X, y, threshold: float) -> list[dict]:
@@ -337,6 +437,14 @@ def main() -> None:
     comparison.append(
         {"name": "XGBoost", "in_use": True, **score(X_te, y_te, proba, threshold)}
     )
+    print("Cross-validating...")
+    cv = cross_validate(
+        pd.concat([X_tr, X_val]),
+        pd.concat([y_tr, y_val]),
+        cat_cols,
+        num_cols,
+        threshold,
+    )
 
     quintiles = pd.qcut(
         df["person_income"].rank(method="first"),
@@ -377,8 +485,10 @@ def main() -> None:
             "past_default": default_rates(df, df["cb_person_default_on_file"]),
         },
         "rules": extract_rules(df),
+        "associations": association_rules(df),
         "segments": find_segments(df),
         "comparison": comparison,
+        "cross_validation": cv,
         "threshold": threshold,
         "limits": limit_outcomes(y_te, proba, X_te["loan_amnt"]),
         "evaluation": {

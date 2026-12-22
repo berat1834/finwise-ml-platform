@@ -14,6 +14,7 @@ logger = logging.getLogger(__name__)
 # Cached baseline dataset
 _BASELINE_DF: Optional[pd.DataFrame] = None
 
+
 def _load_baseline_df() -> Optional[pd.DataFrame]:
     """Load and cache the baseline training dataset."""
     global _BASELINE_DF
@@ -30,19 +31,25 @@ def _load_baseline_df() -> Optional[pd.DataFrame]:
             try:
                 df = pd.read_csv(p)
                 _BASELINE_DF = df
-                logger.info("DriftService: Baseline dataset loaded from %s (%d rows)", p, len(df))
+                logger.info(
+                    "DriftService: Baseline dataset loaded from %s (%d rows)",
+                    p,
+                    len(df),
+                )
                 return _BASELINE_DF
             except Exception as e:
                 logger.warning("Failed loading baseline dataset from %s: %s", p, e)
     return None
 
 
-def calculate_psi(expected: np.ndarray, actual: np.ndarray, num_buckets: Optional[int] = None) -> float:
+def calculate_psi(
+    expected: np.ndarray, actual: np.ndarray, num_buckets: Optional[int] = None
+) -> float:
     """
     Calculates the Population Stability Index (PSI) between expected (baseline)
     and actual (production) numeric feature distributions using adaptive binning
     and standard Laplace smoothing to prevent small-sample distortions.
-    
+
     Formula: PSI = sum((actual% - expected%) * ln(actual% / expected%))
     """
     if len(expected) == 0 or len(actual) == 0:
@@ -96,7 +103,9 @@ def calculate_categorical_csi(expected: pd.Series, actual: pd.Series) -> float:
     Calculates Characteristic Stability Index (CSI) for categorical features
     with Laplace smoothing.
     """
-    all_categories = sorted(list(set(expected.dropna().unique()).union(set(actual.dropna().unique()))))
+    all_categories = sorted(
+        list(set(expected.dropna().unique()).union(set(actual.dropna().unique())))
+    )
     if not all_categories:
         return 0.0
 
@@ -134,7 +143,7 @@ class DriftService:
         Returns overall PSI status, feature-level breakdown, and actionable alerts.
         """
         baseline_df = _load_baseline_df()
-        
+
         # Fetch current applications from database
         recent_apps = (
             Application.query.order_by(Application.created_at.desc())
@@ -144,19 +153,21 @@ class DriftService:
 
         app_rows = []
         for app in recent_apps:
-            app_rows.append({
-                "person_age": app.person_age,
-                "person_income": app.person_income,
-                "person_emp_length": app.person_emp_length,
-                "loan_amnt": app.loan_amnt,
-                "loan_int_rate": app.loan_int_rate,
-                "loan_percent_income": app.loan_percent_income,
-                "cb_person_cred_hist_length": app.cb_person_cred_hist_length,
-                "person_home_ownership": app.person_home_ownership,
-                "loan_intent": app.loan_intent,
-                "loan_grade": app.loan_grade,
-                "cb_person_default_on_file": app.cb_person_default_on_file,
-            })
+            app_rows.append(
+                {
+                    "person_age": app.person_age,
+                    "person_income": app.person_income,
+                    "person_emp_length": app.person_emp_length,
+                    "loan_amnt": app.loan_amnt,
+                    "loan_int_rate": app.loan_int_rate,
+                    "loan_percent_income": app.loan_percent_income,
+                    "cb_person_cred_hist_length": app.cb_person_cred_hist_length,
+                    "person_home_ownership": app.person_home_ownership,
+                    "loan_intent": app.loan_intent,
+                    "loan_grade": app.loan_grade,
+                    "cb_person_default_on_file": app.cb_person_default_on_file,
+                }
+            )
 
         current_df = pd.DataFrame(app_rows) if app_rows else pd.DataFrame()
         total_live_apps = len(current_df)
@@ -176,9 +187,19 @@ class DriftService:
         ]
 
         for col in target_numeric:
-            if baseline_df is not None and col in baseline_df.columns and col in current_df.columns:
-                base_series = np.asarray(pd.to_numeric(baseline_df[col], errors="coerce").dropna().values, dtype=float)
-                curr_series = np.asarray(pd.to_numeric(current_df[col], errors="coerce").dropna().values, dtype=float)
+            if (
+                baseline_df is not None
+                and col in baseline_df.columns
+                and col in current_df.columns
+            ):
+                base_series = np.asarray(
+                    pd.to_numeric(baseline_df[col], errors="coerce").dropna().values,
+                    dtype=float,
+                )
+                curr_series = np.asarray(
+                    pd.to_numeric(current_df[col], errors="coerce").dropna().values,
+                    dtype=float,
+                )
 
                 psi = calculate_psi(base_series, curr_series)
                 total_psi_scores.append(psi)
@@ -205,8 +226,16 @@ class DriftService:
                     "ks_pvalue": round(ks_pvalue, 4),
                     "drift_detected": bool(is_drifted),
                     "status": status_label,
-                    "baseline_mean": round(float(np.mean(base_series)), 2) if len(base_series) else 0.0,
-                    "current_mean": round(float(np.mean(curr_series)), 2) if len(curr_series) else 0.0,
+                    "baseline_mean": (
+                        round(float(np.mean(base_series)), 2)
+                        if len(base_series)
+                        else 0.0
+                    ),
+                    "current_mean": (
+                        round(float(np.mean(curr_series)), 2)
+                        if len(curr_series)
+                        else 0.0
+                    ),
                 }
 
         # Categorical features evaluation
@@ -217,11 +246,23 @@ class DriftService:
         ]
 
         for col in target_categorical:
-            if baseline_df is not None and col in baseline_df.columns and col in current_df.columns:
+            if (
+                baseline_df is not None
+                and col in baseline_df.columns
+                and col in current_df.columns
+            ):
                 base_col = baseline_df[col]
                 curr_col = current_df[col]
-                base_cat = base_col.dropna().astype(str) if isinstance(base_col, pd.Series) else pd.Series(base_col).dropna().astype(str)
-                curr_cat = curr_col.dropna().astype(str) if isinstance(curr_col, pd.Series) else pd.Series(curr_col).dropna().astype(str)
+                base_cat = (
+                    base_col.dropna().astype(str)
+                    if isinstance(base_col, pd.Series)
+                    else pd.Series(base_col).dropna().astype(str)
+                )
+                curr_cat = (
+                    curr_col.dropna().astype(str)
+                    if isinstance(curr_col, pd.Series)
+                    else pd.Series(curr_col).dropna().astype(str)
+                )
 
                 csi = calculate_categorical_csi(base_cat, curr_cat)
                 total_psi_scores.append(csi)
@@ -241,8 +282,12 @@ class DriftService:
                     "psi": round(csi, 4),
                     "drift_detected": bool(is_drifted),
                     "status": status_label,
-                    "top_baseline_category": str(base_cat.mode().iloc[0]) if not base_cat.empty else "",
-                    "top_current_category": str(curr_cat.mode().iloc[0]) if not curr_cat.empty else "",
+                    "top_baseline_category": (
+                        str(base_cat.mode().iloc[0]) if not base_cat.empty else ""
+                    ),
+                    "top_current_category": (
+                        str(curr_cat.mode().iloc[0]) if not curr_cat.empty else ""
+                    ),
                 }
 
         # Calculate overall dataset stability index
@@ -265,9 +310,13 @@ class DriftService:
         recommendations = []
         if overall_status == "CRITICAL_DRIFT":
             recommendations.append("Modeli güncel kredi sonuçlarıyla yeniden eğitin.")
-            recommendations.append("O zamana kadar sonuçları bir uzmana kontrol ettirin.")
+            recommendations.append(
+                "O zamana kadar sonuçları bir uzmana kontrol ettirin."
+            )
         elif overall_status == "MODERATE_DRIFT":
-            recommendations.append("Aşağıda \"Dikkat\" yazan bilgileri düzenli olarak izleyin.")
+            recommendations.append(
+                'Aşağıda "Dikkat" yazan bilgileri düzenli olarak izleyin.'
+            )
         else:
             recommendations.append("Şu anda bir işlem yapmanız gerekmiyor.")
 
@@ -279,10 +328,10 @@ class DriftService:
             overall_status = "INSUFFICIENT_DATA"
             severity = "info"
             summary_message = "Karşılaştırma yapmak için henüz yeterli başvuru yok."
-            recommendations = [f"En az {cls.MIN_LIVE_SAMPLES} başvuru olduğunda bu ekrana tekrar bakın."]
-            sample_warning_message = (
-                f"şu an {total_live_apps} başvuru var, en az {cls.MIN_LIVE_SAMPLES} gerekir. Yeterli başvuru olunca karşılaştırma burada görünecek."
-            )
+            recommendations = [
+                f"En az {cls.MIN_LIVE_SAMPLES} başvuru olduğunda bu ekrana tekrar bakın."
+            ]
+            sample_warning_message = f"şu an {total_live_apps} başvuru var, en az {cls.MIN_LIVE_SAMPLES} gerekir. Yeterli başvuru olunca karşılaştırma burada görünecek."
 
         return {
             "overall_status": overall_status,
@@ -304,4 +353,3 @@ class DriftService:
                 "critical": ">= 0.25 (Yüksek Kayma - Yeniden Eğitim Gerekli)",
             },
         }
-

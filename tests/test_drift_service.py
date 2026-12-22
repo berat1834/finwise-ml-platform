@@ -9,7 +9,11 @@ sys.path.insert(0, str(_ROOT))
 sys.path.insert(0, str(_ROOT / "backend"))
 
 try:
-    from app.services.drift_service import calculate_psi, calculate_categorical_csi, DriftService
+    from app.services.drift_service import (
+        calculate_psi,
+        calculate_categorical_csi,
+        DriftService,
+    )
 except ImportError:
     from backend.app.services.drift_service import calculate_psi, calculate_categorical_csi, DriftService  # type: ignore[import-not-found]
 
@@ -42,5 +46,10 @@ class TestDriftService:
             assert "overall_status" in result
             assert "overall_psi" in result
             assert "features" in result
-            assert result["overall_status"] in ["STABLE", "MODERATE_DRIFT", "CRITICAL_DRIFT", "INSUFFICIENT_DATA"]
+            assert result["overall_status"] in [
+                "STABLE",
+                "MODERATE_DRIFT",
+                "CRITICAL_DRIFT",
+                "INSUFFICIENT_DATA",
+            ]
             assert "threshold_benchmarks" in result

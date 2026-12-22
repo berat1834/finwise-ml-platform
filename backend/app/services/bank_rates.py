@@ -64,6 +64,39 @@ def _matching_rate(bank: dict, amount: float, term: int) -> dict | None:
     return min(matches, key=lambda r: r["monthly_rate"], default=None)
 
 
+# Common banking practice, not a legal limit: all monthly debt payments together should
+# stay around half of the monthly income at most.
+BURDEN_WATCH, BURDEN_HIGH = 0.30, 0.50
+
+
+def payment_burden(amount: float, annual_income: float) -> dict | None:
+    """Instalment at the lowest published rate over the longest allowed term, as a share of
+    the monthly income. The model never sees interest, so this rule covers what it misses.
+    """
+    term = max_term(amount)
+    best = None
+    for bank in load_rates()["banks"]:
+        rate = _matching_rate(bank, amount, term)
+        if rate and (best is None or rate["monthly_rate"] < best[1]["monthly_rate"]):
+            best = (bank, rate)
+    if best is None or annual_income <= 0:
+        return None
+    bank, rate = best
+    instalment = monthly_instalment(amount, rate["monthly_rate"], term)
+    share = instalment / (annual_income / 12)
+    return {
+        "term": term,
+        "bank_name": bank["name"],
+        "monthly_rate": rate["monthly_rate"],
+        "instalment": round(instalment, 2),
+        "monthly_income": round(annual_income / 12, 2),
+        "share": round(share, 4),
+        "level": (
+            "high" if share > BURDEN_HIGH else "watch" if share > BURDEN_WATCH else "ok"
+        ),
+    }
+
+
 def bank_offers(amount: float, term: int, today: date | None = None) -> dict:
     data = load_rates()
     offers, links = [], []

@@ -5,7 +5,7 @@ import ScenarioSimulator from "./ScenarioSimulator";
 import LoanCalculator from "./LoanCalculator";
 import { downloadApplicationPdf } from "@/lib/api";
 import { formatPercent, formatRisk } from "@/lib/labels";
-import { ApplicationFormData, CreditEvaluationResponse, CustomerRecord } from "@/types";
+import { ApplicationFormData, CreditEvaluationResponse, CustomerRecord, PaymentBurden } from "@/types";
 
 const cardClass = "bg-white dark:bg-dark-800 p-5 rounded-2xl border border-slate-200 dark:border-dark-700 shadow-sm";
 const actionClass = "flex-1 min-w-[150px] flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold border border-slate-300 dark:border-dark-600 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-dark-700 disabled:opacity-60 transition";
@@ -25,6 +25,35 @@ function RiskBar({ risk, threshold }: { risk: number; threshold: number }) {
         <span className="absolute -translate-x-1/2 whitespace-nowrap" style={{ left: `${threshold * 100}%` }}>Sınır {formatPercent(threshold)}</span>
       </div>
     </div>
+  );
+}
+
+const BURDEN = {
+  ok: { label: "Taşınabilir görünüyor", tone: "text-emerald-700 dark:text-emerald-400" },
+  watch: { label: "Dikkat: kira ve diğer borçlarla birlikte bütçenizi zorlayabilir", tone: "text-amber-700 dark:text-amber-400" },
+  high: { label: "Yüksek: taksit gelirinizin yarısından fazlası", tone: "text-red-700 dark:text-red-400" },
+};
+
+/** A fixed rule next to the model: the model never sees interest, so it cannot judge this. */
+function BurdenCard({ burden }: { burden: PaymentBurden }) {
+  const money = (v: number) => `${Math.round(v).toLocaleString("tr-TR")} TL`;
+  const look = BURDEN[burden.level];
+  return (
+    <section className={cardClass} aria-label="Taksit yükü">
+      <h3 className="font-bold text-slate-800 dark:text-white">Taksit yükü</h3>
+      <p className="mt-2 text-sm text-slate-700 dark:text-slate-200">
+        Yayımlanan en düşük oranla ({burden.bank_name}, aylık %{burden.monthly_rate.toLocaleString("tr-TR")}, {burden.term} ay) aylık taksitiniz yaklaşık <strong>{money(burden.instalment)}</strong> olur.
+        Bu, aylık gelirinizin ({money(burden.monthly_income)}) <strong>{formatPercent(burden.share)}</strong> kadarı.
+      </p>
+      <div className="mt-3 h-3 rounded-full bg-slate-200 dark:bg-dark-700" role="img" aria-label={`Taksit, gelirin ${formatPercent(burden.share)} kadarı`}>
+        <div className={`h-full rounded-full ${burden.level === "high" ? "bg-red-500" : burden.level === "watch" ? "bg-amber-500" : "bg-emerald-500"}`} style={{ width: `${Math.min(100, Math.max(2, burden.share * 100))}%` }} />
+      </div>
+      <p className={`mt-2 text-sm font-semibold ${look.tone}`}>{look.label}.</p>
+      <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+        Bankalar genelde tüm borç ödemelerinin gelirin yaklaşık yarısını geçmemesini bekler; bu yasal bir sınır değildir. Diğer borçlarınız hesaba katılmadı.
+        Bu hesap modelin parçası değil, ayrı bir kuraldır: model faizi görmez.
+      </p>
+    </section>
   );
 }
 
@@ -119,6 +148,7 @@ export default function ResultPanel({ result, formData, record }: { result: Cred
         </section>
       )}
 
+      {!blocked && result.payment_burden && <BurdenCard burden={result.payment_burden} />}
       {!blocked && <ScenarioSimulator key={`paths-${result.application_id}`} formData={formData} approved={approved} />}
       {approved && <LoanCalculator key={result.application_id} initialAmount={formData.currency === "TRY" ? formData.loan_amnt : ""} />}
 

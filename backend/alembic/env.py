@@ -32,7 +32,7 @@ def _database_url() -> str:
     url = os.getenv("DATABASE_URL", "sqlite:///finwise_credit.db")
     prefix = "sqlite:///"
     if url.startswith(prefix) and ":memory:" not in url:
-        path = Path(url[len(prefix):])
+        path = Path(url[len(prefix) :])
         if not path.is_absolute():  # Flask-SQLAlchemy uses the instance folder
             url = prefix + (_BACKEND_DIR / "instance" / path).as_posix()
     return url

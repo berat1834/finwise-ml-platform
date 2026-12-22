@@ -1,4 +1,5 @@
 """Single scoring implementation shared by the API, training and fairness analysis."""
+
 import numpy as np
 
 

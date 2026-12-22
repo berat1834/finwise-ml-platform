@@ -1,9 +1,9 @@
 "use client";
 
 import React, { useState } from "react";
-import { Loader2, AlertCircle, Eraser, ArrowRight } from "lucide-react";
+import { Loader2, AlertCircle, Eraser, ArrowRight, Info } from "lucide-react";
 import { evaluateCredit } from "@/lib/api";
-import { asCurrency, convertText, CURRENCIES, CurrencyCode, formatMoney, TL_PER_MODEL_DOLLAR } from "@/lib/currency";
+import { asCurrency, CURRENCIES, CurrencyCode, formatMoney, TL_PER_MODEL_DOLLAR } from "@/lib/currency";
 import { HOME_OPTIONS, INTENT_OPTIONS, formatPercent } from "@/lib/labels";
 import { Application, ApplicationFormData, CreditEvaluationResponse, CustomerRecord } from "@/types";
 import ResultPanel from "./ResultPanel";
@@ -125,16 +125,19 @@ export default function ApplicationForm({ initialData, onEvaluated }: { initialD
   const [error, setError] = useState("");
   const [record, setRecord] = useState<CustomerRecord | null>(null);
   const [evaluatedRecord, setEvaluatedRecord] = useState<CustomerRecord | null>(null);
+  const [amountsCleared, setAmountsCleared] = useState(false);
 
   const update = (name: FieldName, value: string) => {
     setForm((current) => ({ ...current, [name]: value }));
     setErrors((current) => ({ ...current, [name]: undefined }));
+    if (name === "person_income" || name === "loan_amnt") setAmountsCleared(false);
     // The known outcome belongs to the original record, not to an edited one
     if (name !== "applicant_name") setRecord(null);
   };
 
   const replaceForm = (data: ApplicationFormData, source: CustomerRecord | null = null) => {
     setForm(data);
+    setAmountsCleared(false);
     setRecord(source);
     setErrors({});
     setError("");
@@ -143,7 +146,9 @@ export default function ApplicationForm({ initialData, onEvaluated }: { initialD
 
   const changeCurrency = (to: CurrencyCode) => {
     if (to === form.currency) return;
-    setForm((current) => ({ ...current, currency: to, person_income: convertText(current.person_income, to), loan_amnt: convertText(current.loan_amnt, to) }));
+    // Amounts are not converted: a converted figure would look like a (wrong) exchange rate
+    setAmountsCleared(Boolean(form.person_income || form.loan_amnt));
+    setForm((current) => ({ ...current, currency: to, person_income: "", loan_amnt: "" }));
     setErrors((current) => ({ ...current, person_income: undefined, loan_amnt: undefined }));
   };
 
@@ -249,9 +254,21 @@ export default function ApplicationForm({ initialData, onEvaluated }: { initialD
               </label>
             ))}
           </div>
-          <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
-            Model, dolarla kazanan kişilerin kayıtlarından öğrendi. TL tutarlar bu yüzden döviz kuruyla değil, alım gücüyle çevrilir (Dünya Bankası, 2025: 1 $ ≈ {TL_PER_MODEL_DOLLAR.toLocaleString("tr-TR")} TL). Türkiye için sonuç yaklaşıktır.
-          </p>
+          {amountsCleared && (
+            <p role="status" className="mt-2 text-sm font-semibold text-slate-700 dark:text-slate-200">Para birimi değişti. Yıllık gelir ve kredi tutarını {CURRENCIES[currency].label.toLowerCase()} olarak yeniden yazın.</p>
+          )}
+          <div className="mt-3 p-3.5 rounded-xl bg-blue-50 dark:bg-blue-900/20 text-blue-900 dark:text-blue-100 text-sm flex gap-2.5">
+            <Info size={18} className="shrink-0 mt-0.5" aria-hidden="true" />
+            {currency === "TRY" ? (
+              <p>
+                <strong>Bu bir döviz kuru değildir.</strong> Model, ABD&apos;de dolarla yaşayan insanların verisiyle eğitildi. Bu yüzden TL tutarlar alım gücüne göre çevrilir: ABD&apos;de 1 $ ile alınanlar Türkiye&apos;de yaklaşık {TL_PER_MODEL_DOLLAR.toLocaleString("tr-TR")} TL tutuyor (Dünya Bankası, 2025). Türkiye için sonuç yaklaşıktır.
+              </p>
+            ) : (
+              <p>
+                <strong>Dolar seçerseniz</strong> tutarlar ABD&apos;de yaşayan biri gibi değerlendirilir. Türkiye&apos;de yaşıyorsanız tutarları TL olarak girin; sonuç daha doğru olur.
+              </p>
+            )}
+          </div>
         </fieldset>
 
         <fieldset>

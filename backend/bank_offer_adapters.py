@@ -94,7 +94,9 @@ class HttpBankOfferAdapter(BankOfferAdapter):
         last_err = None
         for _ in range(self.retries + 1):
             try:
-                resp = requests.post(endpoint, json=request_payload, timeout=self.timeout_sec)
+                resp = requests.post(
+                    endpoint, json=request_payload, timeout=self.timeout_sec
+                )
                 if resp.status_code >= 500:
                     last_err = f"{resp.status_code}"
                     continue
@@ -126,7 +128,9 @@ class HttpBankOfferAdapter(BankOfferAdapter):
                 last_err = str(exc)
                 time.sleep(0.05)
 
-        logger.warning("Offer adapter %s failed after retries: %s", self.bank_code, last_err)
+        logger.warning(
+            "Offer adapter %s failed after retries: %s", self.bank_code, last_err
+        )
         _record_fail(self.bank_code)
         return None
 
@@ -152,14 +156,26 @@ class HorizonCreditAdapter(HttpBankOfferAdapter):
     endpoint_env_var = "BANK_API_HORIZON_URL"
 
 
-def build_mock_offer(request_payload: Dict, bank_code: str, bank_name: str, annual_rate: float, fee_rate: float, sponsored: bool, redirect_url: str) -> Dict:
+def build_mock_offer(
+    request_payload: Dict,
+    bank_code: str,
+    bank_name: str,
+    annual_rate: float,
+    fee_rate: float,
+    sponsored: bool,
+    redirect_url: str,
+) -> Dict:
     loan_amount = float(request_payload.get("loan_amount", 0) or 0)
     term_months = int(request_payload.get("term_months", 36) or 36)
     currency = str(request_payload.get("currency", "USD")).upper()
 
     monthly_rate = annual_rate / 12.0
     if monthly_rate > 0:
-        monthly_payment = loan_amount * (monthly_rate * (1 + monthly_rate) ** term_months) / (((1 + monthly_rate) ** term_months) - 1)
+        monthly_payment = (
+            loan_amount
+            * (monthly_rate * (1 + monthly_rate) ** term_months)
+            / (((1 + monthly_rate) ** term_months) - 1)
+        )
     else:
         monthly_payment = loan_amount / max(1, term_months)
 
@@ -185,7 +201,9 @@ def build_mock_offer(request_payload: Dict, bank_code: str, bank_name: str, annu
     }
 
 
-def fetch_partner_offers(request_payload: Dict, allow_mock_fallback: bool = True) -> Tuple[List[Dict], Dict]:
+def fetch_partner_offers(
+    request_payload: Dict, allow_mock_fallback: bool = True
+) -> Tuple[List[Dict], Dict]:
     """Try partner adapters first, then fallback to deterministic mock offers."""
     adapters: List[BankOfferAdapter] = [
         AlfaBankAdapter(),
@@ -200,7 +218,12 @@ def fetch_partner_offers(request_payload: Dict, allow_mock_fallback: bool = True
             offers.append(offer)
 
     if offers:
-        offers.sort(key=lambda x: (x.get("monthly_payment", 10**9), x.get("annual_rate_percent", 10**9)))
+        offers.sort(
+            key=lambda x: (
+                x.get("monthly_payment", 10**9),
+                x.get("annual_rate_percent", 10**9),
+            )
+        )
         return offers, {
             "is_mock": False,
             "fallback_used": False,
@@ -221,9 +244,33 @@ def fetch_partner_offers(request_payload: Dict, allow_mock_fallback: bool = True
         }
 
     fallback_offers = [
-        build_mock_offer(request_payload, "ALFA_BANK", "Alfa Bank", 0.185, 0.012, False, "https://example.com/alfa-bank/apply"),
-        build_mock_offer(request_payload, "NOVA_FINANCE", "Nova Finance", 0.169, 0.017, True, "https://example.com/nova-finance/apply"),
-        build_mock_offer(request_payload, "HORIZON_CREDIT", "Horizon Credit", 0.195, 0.009, False, "https://example.com/horizon-credit/apply"),
+        build_mock_offer(
+            request_payload,
+            "ALFA_BANK",
+            "Alfa Bank",
+            0.185,
+            0.012,
+            False,
+            "https://example.com/alfa-bank/apply",
+        ),
+        build_mock_offer(
+            request_payload,
+            "NOVA_FINANCE",
+            "Nova Finance",
+            0.169,
+            0.017,
+            True,
+            "https://example.com/nova-finance/apply",
+        ),
+        build_mock_offer(
+            request_payload,
+            "HORIZON_CREDIT",
+            "Horizon Credit",
+            0.195,
+            0.009,
+            False,
+            "https://example.com/horizon-credit/apply",
+        ),
     ]
     fallback_offers.sort(key=lambda x: (x["monthly_payment"], x["annual_rate_percent"]))
     _record_fallback()

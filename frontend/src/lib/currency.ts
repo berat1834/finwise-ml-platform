@@ -18,10 +18,3 @@ export function asCurrency(code: unknown): CurrencyCode {
 export function formatMoney(value: number, currency: CurrencyCode): string {
   return `${Math.round(value).toLocaleString("tr-TR")} ${CURRENCIES[currency].symbol}`;
 }
-
-/** Converts a typed amount; anything that is not a number is left as it is. */
-export function convertText(text: string, to: CurrencyCode): string {
-  const value = Number(text);
-  if (text.trim() === "" || !Number.isFinite(value)) return text;
-  return String(Math.round(to === "TRY" ? value * TL_PER_MODEL_DOLLAR : value / TL_PER_MODEL_DOLLAR));
-}

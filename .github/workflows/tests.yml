@@ -38,9 +38,11 @@ jobs:
           cache: pip
           cache-dependency-path: backend/requirements.txt
       - name: Install dependencies
-        run: pip install -r backend/requirements.txt pytest==9.1.1 ruff==0.8.4
+        run: pip install -r backend/requirements.txt pytest==9.1.1 ruff==0.8.4 black==24.10.0
+      - name: Check formatting
+        run: black --check backend scripts tests
       - name: Check for syntax errors and undefined names
-        run: ruff check backend tests --exclude backend/archive,backend/experiments,tests/legacy_scripts --select E9,F63,F7,F82
+        run: ruff check backend tests --select E9,F63,F7,F82
       - name: Check migrations on PostgreSQL
         working-directory: backend
         env:

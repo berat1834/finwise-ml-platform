@@ -10,6 +10,7 @@ export interface RegisterRequest {
   email: string;
   password: string;
   invite_code?: string;
+  privacy_notice_accepted: boolean;
 }
 
 export interface RegisterResponse {
@@ -77,6 +78,16 @@ export interface FraudStatistics {
   recent: { application_id: number; created_at: string; reasons: string[] }[];
 }
 
+export interface PaymentBurden {
+  term: number;
+  bank_name: string;
+  monthly_rate: number;
+  instalment: number;
+  monthly_income: number;
+  share: number;
+  level: "ok" | "watch" | "high";
+}
+
 export interface FraudAnalysis {
   is_fraud: boolean;
   score: number;
@@ -96,6 +107,8 @@ export interface CreditEvaluationResponse {
   explanation_method?: "shap" | "heuristic";
   adverse_action?: { recommendations: string[] };
   fraud_analysis?: FraudAnalysis;
+  /** Lira loans only: instalment at the lowest published rate against the monthly income */
+  payment_burden?: PaymentBurden;
 }
 
 export interface Application {
@@ -151,6 +164,13 @@ export interface BatchResult {
   items: { line: number; age: number; income: number; amount: number; risk: number; approved: boolean; defaulted: boolean | null }[];
 }
 
+/** Mean and standard deviation over the folds */
+export interface CrossValidationScores {
+  name: string;
+  roc_auc_mean: number; roc_auc_std: number; f1_mean: number; f1_std: number;
+  accuracy_mean: number; accuracy_std: number; recall_mean: number; recall_std: number;
+}
+
 export interface MiningReport {
   generated_at: string;
   model_version: string;
@@ -165,7 +185,16 @@ export interface MiningReport {
     k: number; silhouette: number;
     items: { count: number; age: number; income: number; employment: number; amount: number; ratio: number; default_rate: number }[];
   };
+  associations: {
+    min_support: number; min_confidence: number; max_len: number; base_rate: number; found: number;
+    items: { items: string[]; support: number; confidence: number; lift: number; count: number }[];
+  };
   comparison: { name: string; in_use: boolean; accuracy: number; precision: number; recall: number; f1: number; roc_auc: number; income_equality: number }[];
+  cross_validation: {
+    folds: number; records: number;
+    items: (CrossValidationScores & { in_use: boolean })[];
+    baseline: { name: string; accuracy_mean: number; accuracy_std: number; roc_auc_mean: number; f1_mean: number; recall_mean: number };
+  };
   threshold: number;
   limits: LimitOutcome[];
   evaluation: {

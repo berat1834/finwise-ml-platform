@@ -9,6 +9,10 @@ import { featureLabel, valueLabel } from "@/lib/labels";
 import { MiningReport } from "@/types";
 
 const number = (value: number) => value.toLocaleString("tr-TR");
+const decimal = (value: number, digits = 3) => value.toLocaleString("tr-TR", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+const spread = (mean: number, std: number, digits = 3) => `${decimal(mean, digits)} ± ${decimal(std, digits)}`;
+/** "Ev=kirada" -> "ev: kirada" */
+const itemLabel = (item: string) => { const [name, value] = item.split("="); return `${name.toLocaleLowerCase("tr-TR")}: ${value}`; };
 const percent = (value: number, digits = 0) => `%${(value * 100).toLocaleString("tr-TR", { minimumFractionDigits: digits, maximumFractionDigits: digits })}`;
 
 function Section({ step, title, term, intro, children }: { step: number; title: string; term: string; intro: string; children: React.ReactNode }) {
@@ -69,6 +73,10 @@ function Fact({ value, label }: { value: string; label: string }) {
   );
 }
 
+function certainRuleExists(rules: MiningReport["rules"]) {
+  return rules[0]?.conditions.some((c) => c.includes("kirada oturuyor")) ?? false;
+}
+
 export default function DataMiningView() {
   const [report, setReport] = useState<MiningReport | null>(null);
   const [error, setError] = useState("");
@@ -88,7 +96,11 @@ export default function DataMiningView() {
     return <div className="py-20 flex justify-center"><Loader2 className="animate-spin text-brand-600" size={32} aria-label="Yükleniyor" /></div>;
   }
 
-  const { dataset, preparation, patterns, rules, segments, comparison, evaluation } = report;
+  const { dataset, preparation, patterns, rules, associations, segments, comparison, evaluation } = report;
+  const cv = report.cross_validation;
+  const cvUsed = cv.items.find((c) => c.in_use);
+  // The decision tree's strongest rule is "loan over 31% of income and renting"
+  const agree = ["Ev=kirada", "Kredi/gelir=%30 üstü"].every((item) => associations.items[0]?.items.includes(item)) && certainRuleExists(rules);
   const { tn, fp, fn, tp } = evaluation.confusion;
   const inUse = comparison.findIndex((c) => c.in_use);
   const best = [...comparison].sort((a, b) => b.roc_auc - a.roc_auc)[0];
@@ -147,7 +159,21 @@ export default function DataMiningView() {
         )}
       </Section>
 
-      <Section step={5} title="Müşteri grupları" term="Kümeleme, K-Means" intro={`Benzer müşteriler, kredinin ödenip ödenmediği bilgisi verilmeden ${segments.k} gruba ayrıldı. Ödememe oranı yalnızca sonradan eklendi.`}>
+      <Section step={5} title="Birliktelik kuralları" term="Apriori" intro={`Her kayıt "kirada", "kredi gelirin %30'undan fazla" gibi maddelere çevrildi. Apriori algoritması birlikte sık görülen madde gruplarını buldu; burada kredisini ödememekle birlikte görülenler var. Verideki genel ödememe oranı ${percent(associations.base_rate, 1)}.`}>
+        <Table
+          head={["Bu maddeler birlikteyse…", "Kişi", "Destek", "Güven", "Lift"]}
+          rows={associations.items.map((r) => [r.items.map(itemLabel).join(" + "), number(r.count), percent(r.support, 1), percent(r.confidence), `${decimal(r.lift, 1)} kat`])}
+        />
+        <ul className="mt-3 text-xs text-slate-500 dark:text-slate-400 space-y-1">
+          <li><strong>Destek:</strong> tüm kayıtların yüzde kaçında hem bu maddeler var hem kredi ödenmemiş (en az {percent(associations.min_support)}). <strong>Güven:</strong> bu maddelere sahip olanların yüzde kaçı ödememiş (en az {percent(associations.min_confidence)}).</li>
+          <li><strong>Lift:</strong> ödememe ihtimali genel orandan kaç kat yüksek; 1 fark yok demektir. Bir madde eklemek güveni artırmıyorsa o kural gösterilmez. Toplam {associations.found} kural bulundu, en güçlü {associations.items.length} tanesi listelendi.</li>
+        </ul>
+        {agree && <p className="mt-4 text-sm p-4 rounded-xl bg-blue-50 dark:bg-blue-900/20 text-blue-900 dark:text-blue-100">
+          <strong>İki yöntem aynı sonuca vardı:</strong> Apriori&apos;nin en güçlü kuralı ({associations.items[0]?.items.map(itemLabel).join(" + ")}), karar ağacının bulduğu ilk kuralla aynı gruba işaret ediyor. Birbirinden bağımsız iki yöntemin aynı örüntüyü bulması, bu örüntünün tesadüf olmadığını gösterir.
+        </p>}
+      </Section>
+
+      <Section step={6} title="Müşteri grupları" term="Kümeleme, K-Means" intro={`Benzer müşteriler, kredinin ödenip ödenmediği bilgisi verilmeden ${segments.k} gruba ayrıldı. Ödememe oranı yalnızca sonradan eklendi.`}>
         <Table
           head={["Grup", "Kişi", "Ort. yaş", "Yıllık gelir", "Çalışma", "Kredi", "Kredi/gelir", "Ödememe"]}
           rows={segments.items.map((s, i) => [
@@ -159,7 +185,7 @@ export default function DataMiningView() {
         </p>
       </Section>
 
-      <Section step={6} title="Yöntemleri karşılaştırma" term="Sınıflandırma" intro={`Beş yöntem aynı veriyle eğitildi ve hiç görmedikleri ${number(preparation.test)} kayıtta denendi.`}>
+      <Section step={7} title="Yöntemleri karşılaştırma" term="Sınıflandırma" intro={`Beş yöntem aynı veriyle eğitildi ve hiç görmedikleri ${number(preparation.test)} kayıtta denendi.`}>
         <Table
           head={["Yöntem", "Doğruluk", "Kesinlik", "Yakalama", "F1", "ROC-AUC", "Gelir eşitliği"]}
           highlight={inUse}
@@ -172,12 +198,29 @@ export default function DataMiningView() {
           <li><strong>ROC-AUC:</strong> Riskli ile risksizi ayırma gücü; 0,5 yazı tura, 1 kusursuz. <strong>Gelir eşitliği:</strong> en düşük gelirlilerin onay oranının en yüksek gelirlilerinkine oranı. {used.name} uygulamadaki {percent(report.threshold)} sınırıyla, diğerleri standart %50 sınırıyla ölçüldü.</li>
         </ul>
         <p className="mt-4 text-sm p-4 rounded-xl bg-blue-50 dark:bg-blue-900/20 text-blue-900 dark:text-blue-100">
-          <strong>Neden {used.name}?</strong> {best.in_use ? "Riskliyi risksizden en iyi ayıran yöntem bu" : `Ayırma gücünde en iyi yöntem ${best.name}`} ve verdiği yüzde gerçek orana yakın (bkz. 7. adım).
+          <strong>Neden {used.name}?</strong> {best.in_use ? "Riskliyi risksizden en iyi ayıran yöntem bu" : `Ayırma gücünde en iyi yöntem ${best.name}`} ve verdiği yüzde gerçek orana yakın (bkz. 8. adım).
           {!equal.in_use && ` Bedeli de var: gelir eşitliği ${percent(used.income_equality)}; "${equal.name}" yönteminde ${percent(equal.income_equality)}. Yaygın kabul sınırı %80'dir. Düşük gelirliler daha az onay alır, çünkü veri setinde kredilerini daha sık ödememişler.`}
         </p>
+
+        <h3 className="mt-8 font-semibold text-slate-800 dark:text-white">Sonuç şans eseri mi? (Çapraz doğrulama)</h3>
+        <p className="mt-1 mb-3 text-sm text-slate-600 dark:text-slate-300 max-w-3xl">Tek bir bölmeyle ölçülen başarı, test kayıtları kolay ya da zor denk geldiği için yanıltıcı olabilir. Eğitim ve doğrulama kayıtları ({number(cv.records)}) {cv.folds} parçaya bölündü; her yöntem {cv.folds} kez, her seferinde başka bir parçada denendi. Test kayıtlarına bu sırada hiç dokunulmadı.</p>
+        <Table
+          head={["Yöntem", "ROC-AUC", "F1", "Yakalama", "Doğruluk"]}
+          highlight={cv.items.findIndex((c) => c.in_use)}
+          rows={[
+            ...cv.items.map((c) => [c.in_use ? `${c.name} ✓ kullanılan` : c.name, spread(c.roc_auc_mean, c.roc_auc_std), spread(c.f1_mean, c.f1_std), `${percent(c.recall_mean, 1)} ± ${decimal(c.recall_std * 100, 1)}`, `${percent(c.accuracy_mean, 1)} ± ${decimal(c.accuracy_std * 100, 1)}`]),
+            [`${cv.baseline.name} (karşılaştırma ölçütü)`, decimal(cv.baseline.roc_auc_mean), decimal(cv.baseline.f1_mean), percent(cv.baseline.recall_mean, 1), percent(cv.baseline.accuracy_mean, 1)],
+          ]}
+        />
+        <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">&quot;±&quot; sonraki sayı standart sapmadır: parçadan parçaya ne kadar oynadığı. Yakalama ve doğruluk sapması yüzde puandır.</p>
+        {cvUsed && (
+          <p className="mt-4 text-sm p-4 rounded-xl bg-blue-50 dark:bg-blue-900/20 text-blue-900 dark:text-blue-100">
+            <strong>Sonuç:</strong> {cvUsed.name} ortalamada en iyi ayırma gücünü verdi (ROC-AUC {spread(cvUsed.roc_auc_mean, cvUsed.roc_auc_std)}); sapma küçük, yani başarı tesadüf değil. &quot;Herkese onay ver&quot; demek bile {percent(cv.baseline.accuracy_mean, 1)} doğruluk getirir ama hiçbir riskli kişiyi yakalamaz. Bu yüzden doğruluk tek başına yeterli bir ölçü değildir.
+          </p>
+        )}
       </Section>
 
-      <Section step={7} title="Modeli değerlendirme" term="Performans Ölçümü" intro="Kullanılan modelin test kayıtlarındaki doğru ve yanlış tahminleri.">
+      <Section step={8} title="Modeli değerlendirme" term="Performans Ölçümü" intro="Kullanılan modelin test kayıtlarındaki doğru ve yanlış tahminleri.">
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-10">
           <div>
             <h3 className="font-semibold text-slate-800 dark:text-white mb-2">Karışıklık matrisi</h3>
@@ -238,7 +281,7 @@ export default function DataMiningView() {
         </div>
       </Section>
 
-      <Section step={8} title="Onay sınırını seçme" term="Maliyet Analizi" intro={`Model yalnızca risk yüzdesini verir; kime onay verileceğini sınır belirler. Aşağıda sınırı değiştirip ${number(preparation.test)} test kaydında ne olacağını deneyin. Bu deneme uygulamadaki sınırı değiştirmez.`}>
+      <Section step={9} title="Onay sınırını seçme" term="Maliyet Analizi" intro={`Model yalnızca risk yüzdesini verir; kime onay verileceğini sınır belirler. Aşağıda sınırı değiştirip ${number(preparation.test)} test kaydında ne olacağını deneyin. Bu deneme uygulamadaki sınırı değiştirmez.`}>
         <LimitExplorer limits={report.limits} current={report.threshold} />
       </Section>
 

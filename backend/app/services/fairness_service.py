@@ -6,15 +6,16 @@ from app.models.models import Application, db
 
 logger = logging.getLogger(__name__)
 
+
 class FairnessService:
     """
     Centralized service for evaluating model fairness, particularly
     the ECOA 80% Rule (Disparate Impact ratio) for Q1 vs Q5 income groups.
     """
-    
+
     MIN_DISPARATE_IMPACT_RATIO = 0.80  # Legal standard (80% rule)
-    ALERT_THRESHOLD_RATIO = 0.85       # Internal proactive alert threshold
-    MIN_SAMPLE_SIZE = 100              # 20 decisions per income quintile
+    ALERT_THRESHOLD_RATIO = 0.85  # Internal proactive alert threshold
+    MIN_SAMPLE_SIZE = 100  # 20 decisions per income quintile
 
     @classmethod
     def calculate_disparate_impact(cls, q1_rate: float, q5_rate: float) -> float:
@@ -24,7 +25,7 @@ class FairnessService:
         """
         if not q5_rate or q5_rate <= 0:
             return 0.0
-        
+
         ratio = q1_rate / q5_rate
         return float(ratio)
 
@@ -44,12 +45,14 @@ class FairnessService:
             "alert_triggered": alert_triggered,
             "q1_rate": q1_rate,
             "q5_rate": q5_rate,
-            "recommendation": ""
+            "recommendation": "",
         }
 
         if alert_triggered:
-            result["recommendation"] = f"Warning: DI ratio is {di_ratio:.2f}. " \
-                                       "Review threshold or re-calibrate model for fairness."
+            result["recommendation"] = (
+                f"Warning: DI ratio is {di_ratio:.2f}. "
+                "Review threshold or re-calibrate model for fairness."
+            )
 
         return result
 
@@ -80,16 +83,22 @@ class FairnessService:
 
         df = pd.DataFrame([tuple(r) for r in rows], columns=["income", "decision"])
         # rank() breaks ties so that repeated incomes still give five groups
-        df["quintile"] = pd.qcut(df["income"].rank(method="first"), 5, labels=["Q1", "Q2", "Q3", "Q4", "Q5"])
+        df["quintile"] = pd.qcut(
+            df["income"].rank(method="first"), 5, labels=["Q1", "Q2", "Q3", "Q4", "Q5"]
+        )
         approved = df["decision"].eq("ONAYLANDI")
         rates = (approved.groupby(df["quintile"], observed=True).mean() * 100).round(2)
         summary["approval_rates"] = {str(k): float(v) for k, v in rates.items()}
 
         if summary["approval_rates"]["Q5"] == 0:
-            summary["recommendation"] = "Reference group has no approvals; ratio is undefined."
+            summary["recommendation"] = (
+                "Reference group has no approvals; ratio is undefined."
+            )
             return summary
 
-        check = cls.check_80_percent_rule(summary["approval_rates"]["Q1"], summary["approval_rates"]["Q5"])
+        check = cls.check_80_percent_rule(
+            summary["approval_rates"]["Q1"], summary["approval_rates"]["Q5"]
+        )
         summary.update(
             status="ok",
             di_ratio=check["di_ratio"],

@@ -3,6 +3,7 @@
 import React, { useMemo, useState } from "react";
 import { Loader2, Check, X, KeyRound } from "lucide-react";
 import { register, login } from "@/lib/api";
+import PrivacyNoticeDialog from "@/components/PrivacyNotice";
 
 interface RegisterFormProps {
   /** Called after successful signup + automatic login */
@@ -30,6 +31,8 @@ export default function RegisterForm({ onAuthenticated, onSwitchToLogin }: Regis
   const [password, setPassword] = useState("");
   const [passwordConfirm, setPasswordConfirm] = useState("");
   const [inviteCode, setInviteCode] = useState("");
+  const [noticeRead, setNoticeRead] = useState(false);
+  const [showNotice, setShowNotice] = useState(false);
   const [error, setError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -49,6 +52,10 @@ export default function RegisterForm({ onAuthenticated, onSwitchToLogin }: Regis
       setError("Şifreler eşleşmiyor.");
       return;
     }
+    if (!noticeRead) {
+      setError("Devam etmek için Aydınlatma Metni'ni okuduğunuzu onaylayın.");
+      return;
+    }
 
     setIsSubmitting(true);
     try {
@@ -58,6 +65,7 @@ export default function RegisterForm({ onAuthenticated, onSwitchToLogin }: Regis
         email: email.trim(),
         password,
         invite_code: inviteCode.trim(),
+        privacy_notice_accepted: true,
       });
       // Auto-login right after successful registration
       const res = await login(trimmedUsername, password);
@@ -81,7 +89,9 @@ export default function RegisterForm({ onAuthenticated, onSwitchToLogin }: Regis
           onChange={(e) => setUsername(e.target.value)}
           required
           minLength={3}
-          maxLength={80}
+          maxLength={30}
+          pattern="[A-Za-z0-9._\-]{3,30}"
+          title="3-30 karakter: harf, rakam, nokta, tire veya alt çizgi"
           className={inputClass}
         />
       </div>
@@ -162,6 +172,14 @@ export default function RegisterForm({ onAuthenticated, onSwitchToLogin }: Regis
           Davet kodunu sistem yöneticinizden alabilirsiniz.
         </p>
       </div>
+
+      <div className="flex items-start gap-2.5">
+        <input id="register-privacy" type="checkbox" checked={noticeRead} onChange={(e) => setNoticeRead(e.target.checked)} required className="mt-1 h-4 w-4 accent-brand-600" />
+        <label htmlFor="register-privacy" className="text-sm text-slate-700 dark:text-slate-300">
+          <button type="button" onClick={() => setShowNotice(true)} className="font-semibold text-brand-600 dark:text-brand-400 underline">Kişisel Verilerin Korunması Aydınlatma Metni</button>&apos;ni okudum ve anladım.
+        </label>
+      </div>
+      {showNotice && <PrivacyNoticeDialog onClose={() => setShowNotice(false)} />}
 
       {error && <p className="text-red-500 text-sm" role="alert">{error}</p>}
 

@@ -78,3 +78,6 @@ htmlcov/
 .pytest_cache/
 .tox/
 coverage.xml
+
+# Editor log
+log.txt

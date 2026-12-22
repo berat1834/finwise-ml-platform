@@ -20,7 +20,8 @@ import {
 } from "lucide-react";
 import { useTheme } from "next-themes";
 import { useAuthStore } from "@/lib/store";
-import { getUserProfile, changePassword, changeUsername, updateProfile } from "@/lib/api";
+import { getUserProfile, changePassword, changeUsername, deleteAccount, downloadMyData, updateProfile } from "@/lib/api";
+import PrivacyNoticeDialog from "@/components/PrivacyNotice";
 import { UserProfile } from "@/types";
 
 function getPasswordRules(password: string) {
@@ -56,6 +57,13 @@ export default function SettingsView() {
   const [isChangingName, setIsChangingName] = useState(false);
   const [nameSuccess, setNameSuccess] = useState("");
   const [nameError, setNameError] = useState("");
+
+  // KVKK state
+  const [showNotice, setShowNotice] = useState(false);
+  const [privacyMessage, setPrivacyMessage] = useState<{ ok: boolean; text: string } | null>(null);
+  const [deletePassword, setDeletePassword] = useState("");
+  const [deleteConfirmed, setDeleteConfirmed] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
 
   // Change password state
   const [oldPassword, setOldPassword] = useState("");
@@ -134,6 +142,28 @@ export default function SettingsView() {
       setNameError(err instanceof Error ? err.message : "Kullanıcı adı değiştirilemedi.");
     } finally {
       setIsChangingName(false);
+    }
+  };
+
+  const handleDownloadData = async () => {
+    setPrivacyMessage(null);
+    try {
+      await downloadMyData();
+      setPrivacyMessage({ ok: true, text: "Verileriniz indirildi." });
+    } catch (err: unknown) {
+      setPrivacyMessage({ ok: false, text: err instanceof Error ? err.message : "Veriler indirilemedi." });
+    }
+  };
+
+  const handleDeleteAccount = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPrivacyMessage(null);
+    setIsDeleting(true);
+    try {
+      await deleteAccount(deletePassword);
+    } catch (err: unknown) {
+      setPrivacyMessage({ ok: false, text: err instanceof Error ? err.message : "Hesap silinemedi." });
+      setIsDeleting(false);
     }
   };
 
@@ -463,6 +493,38 @@ export default function SettingsView() {
             </div>
 
           </div>
+
+          {/* KVKK */}
+          <section aria-label="Kişisel verilerim" className="bg-white dark:bg-dark-800 p-6 rounded-2xl border border-slate-200 dark:border-dark-700 shadow-sm space-y-4">
+            <h3 className="text-lg font-bold text-slate-800 dark:text-white border-b border-slate-100 dark:border-dark-700 pb-3">Kişisel verilerim (KVKK)</h3>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" onClick={() => setShowNotice(true)} className="px-4 py-2 rounded-xl border border-slate-300 dark:border-dark-600 text-sm font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-dark-700">Aydınlatma Metni&apos;ni oku</button>
+              <button type="button" onClick={handleDownloadData} className="px-4 py-2 rounded-xl border border-slate-300 dark:border-dark-600 text-sm font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-dark-700">Verilerimi indir</button>
+            </div>
+            {privacyMessage && <p role={privacyMessage.ok ? "status" : "alert"} className={`text-sm ${privacyMessage.ok ? "text-emerald-600 dark:text-emerald-400" : "text-red-600 dark:text-red-400"}`}>{privacyMessage.text}</p>}
+
+            {(profile?.role || authRole) === "analyst" ? (
+              <form onSubmit={handleDeleteAccount} className="p-4 rounded-xl border border-red-200 dark:border-red-900/50 space-y-3">
+                <h4 className="font-semibold text-red-700 dark:text-red-400">Hesabımı sil</h4>
+                <p className="text-sm text-slate-600 dark:text-slate-300">Hesabınız ve tüm başvurularınız kalıcı olarak silinir; geri alınamaz. İsterseniz önce verilerinizi indirin.</p>
+                <div>
+                  <label htmlFor="delete-password" className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Onay için şifreniz</label>
+                  <input id="delete-password" type="password" required autoComplete="current-password" value={deletePassword} onChange={(e) => setDeletePassword(e.target.value)}
+                    className="w-full px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-dark-900 border border-slate-200 dark:border-dark-700 text-slate-900 dark:text-white text-sm outline-none focus:ring-2 focus:ring-red-500" />
+                </div>
+                <label className="flex items-start gap-2 text-sm text-slate-700 dark:text-slate-200">
+                  <input type="checkbox" checked={deleteConfirmed} onChange={(e) => setDeleteConfirmed(e.target.checked)} className="mt-1 h-4 w-4 accent-red-600" />
+                  Hesabımın ve başvurularımın kalıcı olarak silineceğini anladım.
+                </label>
+                <button type="submit" disabled={!deleteConfirmed || isDeleting} className="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 disabled:opacity-50 text-white text-sm font-semibold flex items-center gap-2">
+                  {isDeleting && <Loader2 size={14} className="animate-spin" />} Hesabımı kalıcı olarak sil
+                </button>
+              </form>
+            ) : (
+              <p className="text-sm text-slate-600 dark:text-slate-300">Banka çalışanı hesapları kararların kaydı korunsun diye buradan silinemez; hesabı bir yönetici kapatır.</p>
+            )}
+          </section>
+          {showNotice && <PrivacyNoticeDialog onClose={() => setShowNotice(false)} />}
 
         </div>
 

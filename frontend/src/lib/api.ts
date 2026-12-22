@@ -200,6 +200,8 @@ const REGISTER_ERROR_TR: Record<string, string> = {
   "email domain is not allowed": "Bu e-posta alan adıyla kayıt yapılamıyor.",
   "username already exists": "Bu kullanıcı adı zaten alınmış.",
   "email already exists": "Bu e-posta adresi zaten kayıtlı.",
+  "privacy notice must be accepted": "Devam etmek için Aydınlatma Metni'ni okuduğunuzu onaylayın.",
+  "invalid username": "Kullanıcı adı 3-30 karakter olmalı; yalnızca harf, rakam, nokta, tire ve alt çizgi içerebilir.",
 };
 
 function toTurkish(err: unknown): unknown {
@@ -283,6 +285,25 @@ export async function changePassword(old_password: string, new_password: string)
 /**
  * Kullanıcı profil bilgilerini (e-posta vb.) günceller.
  */
+/** KVKK: downloads everything stored about the user as a JSON file. */
+export async function downloadMyData(): Promise<void> {
+  const data = await fetchApi<unknown>("/auth/my-data");
+  const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `finwise-verilerim-${new Date().toISOString().slice(0, 10)}.json`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+}
+
+/** KVKK: deletes the account and its applications, then ends the session. */
+export async function deleteAccount(password: string): Promise<void> {
+  await fetchApi<{ message: string }>("/auth/account", { method: "DELETE", body: JSON.stringify({ password }) });
+  useAuthStore.getState().logout();
+}
+
 /** Renames the account; the old token names the old user, so a new one replaces it. */
 export async function changeUsername(new_username: string, password: string): Promise<{ message: string; username: string }> {
   const res = await fetchApi<{ message: string; username: string; access_token: string }>("/auth/change-username", {

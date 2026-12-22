@@ -60,13 +60,9 @@ def evaluate_model(model, X_test, y_test, threshold: float) -> dict:
     }
 
 
-def main() -> None:
-    df = load_data("credit_risk_dataset.csv")
-    cat_cols, num_cols = build_feature_lists(df)
-    X = pd.DataFrame(df[cat_cols + num_cols])
-    X_tr, X_val, X_test, y_tr, y_val, y_test = split_dataset(X, df[TARGET_COL])
-
-    model = Pipeline(
+def xgboost_model(cat_cols, num_cols) -> Pipeline:
+    """The untrained model, also used by the cross-validation in build_mining_report.py."""
+    return Pipeline(
         [
             ("pre", build_pipeline(cat_cols, num_cols).named_steps["pre"]),
             (
@@ -83,7 +79,16 @@ def main() -> None:
                 ),
             ),
         ]
-    ).fit(X_tr, y_tr)
+    )
+
+
+def main() -> None:
+    df = load_data("credit_risk_dataset.csv")
+    cat_cols, num_cols = build_feature_lists(df)
+    X = pd.DataFrame(df[cat_cols + num_cols])
+    X_tr, X_val, X_test, y_tr, y_val, y_test = split_dataset(X, df[TARGET_COL])
+
+    model = xgboost_model(cat_cols, num_cols).fit(X_tr, y_tr)
 
     # Round limits only: "40%" can be explained to a user, "38.7%" cannot
     val_proba = predict_rejection_proba(model, X_val)

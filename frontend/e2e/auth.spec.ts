@@ -37,6 +37,29 @@ test.describe('Authentication', () => {
     await expect(page.getByText('Kullanıcı adı veya şifre hatalı.')).toBeVisible();
   });
 
+  test('sign-up asks to confirm the privacy notice', async ({ page }) => {
+    const sent: Record<string, unknown>[] = [];
+    await mockApi(page, { '/auth/register': { status: 201, body: { message: 'ok', username: 'yeni.kisi' } }, '/auth/login': { status: 401, body: {} } });
+    page.on('request', (r) => { if (r.url().endsWith('/auth/register') && r.method() === 'POST') sent.push(r.postDataJSON()); });
+    await page.goto('/');
+    await page.getByRole('button', { name: /Hesap oluştur|Kayıt ol/i }).first().click();
+    await page.getByRole('button', { name: 'Kişisel Verilerin Korunması Aydınlatma Metni' }).click();
+    await expect(page.getByRole('dialog', { name: 'Kişisel Verilerin Korunması Aydınlatma Metni' })).toBeVisible();
+    await page.getByRole('dialog').getByRole('button', { name: 'Kapat' }).last().click();
+    const form = page.getByRole('form', { name: 'Hesap oluşturma formu' });
+    await form.getByLabel('Kullanıcı Adı').fill('yeni.kisi');
+    await form.getByLabel('E-posta').fill('yeni@example.com');
+    await form.getByLabel('Şifre', { exact: true }).fill('Sifre123456');
+    await form.getByLabel('Şifre (Tekrar)').fill('Sifre123456');
+    await form.getByLabel('Davet Kodu').fill('FW-1');
+    await form.getByRole('button', { name: 'Hesap Oluştur' }).click();
+    expect(sent).toHaveLength(0); // the box is not ticked yet
+    await form.getByLabel(/okudum ve anladım/).check();
+    await form.getByRole('button', { name: 'Hesap Oluştur' }).click();
+    await expect.poll(() => sent.length).toBe(1);
+    expect(sent[0]).toMatchObject({ username: 'yeni.kisi', privacy_notice_accepted: true });
+  });
+
   test('returns to the login form when the session is rejected', async ({ page }) => {
     await mockApi(page, {
       '/auth/login': { body: { access_token: 'token', username: 'analist', role: 'analyst' } },

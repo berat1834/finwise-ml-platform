@@ -19,12 +19,14 @@ with app.app_context():
         print("Admin user already exists; left unchanged.")
     else:
         password = os.getenv("ADMIN_PASSWORD") or secrets.token_urlsafe(16)
-        db.session.add(User(
-            username="admin",
-            email="admin@finwise.local",
-            role="admin",
-            password_hash=generate_password_hash(password),
-        ))
+        db.session.add(
+            User(
+                username="admin",
+                email="admin@finwise.local",
+                role="admin",
+                password_hash=generate_password_hash(password),
+            )
+        )
         db.session.commit()
         if os.getenv("ADMIN_PASSWORD"):
             print("Admin user created with the password from ADMIN_PASSWORD.")

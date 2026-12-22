@@ -23,13 +23,14 @@ if _BACKEND_DIR not in sys.path:
 _env_path = os.path.join(_BACKEND_DIR, ".env")
 try:
     from dotenv import load_dotenv
+
     load_dotenv(_env_path, override=False)
 except ImportError:
     # python-dotenv not installed — env vars must be set externally
     pass
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     port = int(os.getenv("PORT", "5000"))
     print("\n" + "=" * 60)
     print("  KREDİ RİSK ANALİZİ SİSTEMİ — FinWise ML Platform")
@@ -48,6 +49,7 @@ if __name__ == '__main__':
 
     try:
         from app_v2_secure import create_app
+
         app = create_app()
     except ImportError as e:
         print(f"[ERROR] Failed to import app_v2_secure: {e}")
@@ -59,6 +61,7 @@ if __name__ == '__main__':
     # Use waitress if available (production-grade), else Flask dev server
     try:
         from waitress import serve
+
         print("[OK] Starting with Waitress WSGI server")
         serve(app, host=host, port=port)
     except ImportError:

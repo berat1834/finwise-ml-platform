@@ -80,3 +80,34 @@ def test_looked_up_customers_can_be_evaluated(client, auth_headers):
 @pytest.mark.parametrize("value", ["123", "abcdefghijk", "123456789012"])
 def test_lookup_rejects_invalid_numbers(client, auth_headers, value):
     assert client.get(f"/customer/{value}", headers=auth_headers).status_code == 400
+
+
+def test_apriori_finds_the_planted_rule():
+    """Everyone renting with a high loan failed to pay; nothing else matters."""
+    from app.services.apriori import frequent_itemsets, rules_for
+
+    rows = [("RENT", "HIGH", 1)] * 30 + [("RENT", "LOW", 0)] * 35
+    rows += [("OWN", "HIGH", 0)] * 35 + [("OWN", "LOW", 0)] * 30
+    df = pd.DataFrame(rows, columns=["home", "loan", "default"])
+    items = pd.get_dummies(df[["home", "loan"]], prefix_sep="=").astype(bool)
+
+    sets = frequent_itemsets(items, min_support=0.2, max_len=2)
+    assert sets[frozenset({"home=RENT"})] == pytest.approx(0.5)
+    assert frozenset({"home=RENT", "home=OWN"}) not in sets  # one value per attribute
+
+    rules = rules_for(items, df["default"], min_support=0.1, min_confidence=0.5)
+    assert [r["items"] for r in rules] == [["home=RENT", "loan=HIGH"]]
+    assert rules[0]["confidence"] == 1.0
+    assert rules[0]["lift"] == pytest.approx(1 / (30 / 130), abs=0.01)
+
+
+def test_cross_validation_never_used_the_test_records():
+    report = mining_service.load_report()
+    prep, cv = report["preparation"], report["cross_validation"]
+    assert cv["records"] == prep["train"] + prep["validation"]
+    used = next(c for c in cv["items"] if c["in_use"])
+    assert used["roc_auc_mean"] == max(c["roc_auc_mean"] for c in cv["items"])
+    assert cv["baseline"]["accuracy_mean"] == pytest.approx(
+        1 - report["dataset"]["default_rate"], abs=0.01
+    )
+    assert all(r["lift"] > 1 for r in report["associations"]["items"])

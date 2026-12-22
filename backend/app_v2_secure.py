@@ -24,7 +24,7 @@ from typing import Any, cast
 import bleach
 import joblib
 from dotenv import load_dotenv
-from flask import Flask, jsonify, request, Response, send_from_directory
+from flask import Flask, jsonify, request, Response
 from flasgger import Swagger
 from flask_cors import CORS
 from flask_jwt_extended import (
@@ -165,7 +165,14 @@ limiter = Limiter(
 # ---------------------------------------------------------------------------
 # Database setup  (SQLAlchemy – models.py)
 # ---------------------------------------------------------------------------
-from app.models.models import db, User, Application, ManualOverride, AuditLog
+from app.models.models import (
+    db,
+    User,
+    Application,
+    ManualOverride,
+    AuditLog,
+    CustomerAppeal,
+)
 
 
 # ---------------------------------------------------------------------------
@@ -1566,6 +1573,10 @@ def auth_register():
 
     if not username or not password:
         return jsonify({"error": "username and password required"}), 400
+    if data.get("privacy_notice_accepted") is not True:
+        return jsonify({"error": "privacy notice must be accepted"}), 400
+    if not USERNAME_PATTERN.match(username):
+        return jsonify({"error": "invalid username"}), 400
     if not _is_valid_email(email):
         return jsonify({"error": "valid email is required"}), 400
     if not _is_strong_password(password):
@@ -1614,7 +1625,7 @@ def auth_register():
     # Self-signup always lands as analyst. Elevated roles are admin-only.
     role = "analyst"
 
-    if User.query.filter_by(username=username).first():
+    if User.query.filter(db.func.lower(User.username) == username.lower()).first():
         return jsonify({"error": "username already exists"}), 409
 
     if User.query.filter_by(email=email).first():
@@ -1625,6 +1636,8 @@ def auth_register():
         email=email,
         password_hash=generate_password_hash(password),
         role=role,
+        privacy_notice_version=PRIVACY_NOTICE_VERSION,
+        privacy_notice_accepted_at=utcnow(),
     )
     db.session.add(user)
     db.session.commit()
@@ -2056,6 +2069,113 @@ def auth_update_profile():
 
 
 USERNAME_PATTERN = re.compile(r"^[A-Za-z0-9._-]{3,30}$")
+# Date of the privacy notice in frontend/src/components/PrivacyNotice.tsx; change both together
+PRIVACY_NOTICE_VERSION = "2026-12-22"
+
+
+def _iso(value):
+    return value.isoformat() if value else None
+
+
+@auth_bp.route("/auth/my-data")
+@jwt_required()
+@limiter.limit("20 per hour")
+def auth_my_data():
+    """KVKK article 11: everything stored about the person, in one file."""
+    user = _resolve_user(get_jwt_identity())
+    if not user:
+        return jsonify({"error": "Kullanıcı bulunamadı"}), 404
+    applications = (
+        Application.query.filter_by(analyst_id=user.id)
+        .order_by(Application.created_at)
+        .all()
+    )
+    return jsonify(
+        {
+            "generated_at": utcnow().isoformat(),
+            "account": {
+                "username": user.username,
+                "email": user.email,
+                "role": user.role,
+                "created_at": _iso(user.created_at),
+                "last_login": _iso(user.last_login),
+                "privacy_notice_version": user.privacy_notice_version,
+                "privacy_notice_accepted_at": _iso(user.privacy_notice_accepted_at),
+            },
+            "applications": [
+                {
+                    "id": a.id,
+                    "created_at": _iso(a.created_at),
+                    "applicant_name": a.applicant_name,
+                    "currency": a.currency or "USD",
+                    "person_age": a.person_age,
+                    "person_income": entered_amount(a, "person_income"),
+                    "person_emp_length": a.person_emp_length,
+                    "person_home_ownership": a.person_home_ownership,
+                    "loan_amnt": entered_amount(a, "loan_amnt"),
+                    "loan_intent": a.loan_intent,
+                    "cb_person_cred_hist_length": a.cb_person_cred_hist_length,
+                    "cb_person_default_on_file": a.cb_person_default_on_file,
+                    "decision": a.decision,
+                    "risk": a.rejection_probability,
+                }
+                for a in applications
+            ],
+        }
+    )
+
+
+@auth_bp.route("/auth/account", methods=["DELETE"])
+@jwt_required()
+@limiter.limit("5 per hour")
+def auth_delete_account():
+    """KVKK article 7: the person deletes the account and the applications in it.
+
+    Only applicants can do this; staff accounts are closed by an admin, so that the
+    record of decisions they made stays intact.
+    """
+    identity = get_jwt_identity() or ""
+    user = _resolve_user(identity)
+    if not user:
+        return jsonify({"error": "Kullanıcı bulunamadı"}), 404
+    data = request.get_json(silent=True) or {}
+    if not check_password_hash(user.password_hash, str(data.get("password", ""))):
+        return jsonify({"error": "Şifreniz hatalı"}), 400
+    if user.role != "analyst":
+        return (
+            jsonify(
+                {
+                    "error": "Banka çalışanı hesapları buradan silinemez; bir yöneticiye başvurun"
+                }
+            ),
+            403,
+        )
+
+    ids = [a.id for a in Application.query.filter_by(analyst_id=user.id).all()]
+    if ids:
+        ManualOverride.query.filter(ManualOverride.application_id.in_(ids)).delete(
+            synchronize_session=False
+        )
+        CustomerAppeal.query.filter(CustomerAppeal.application_id.in_(ids)).delete(
+            synchronize_session=False
+        )
+        AuditLog.query.filter(AuditLog.application_id.in_(ids)).update(
+            {"application_id": None}, synchronize_session=False
+        )
+        Application.query.filter(Application.id.in_(ids)).delete(
+            synchronize_session=False
+        )
+    # The security log keeps what happened, but no longer who it was
+    AuditLog.query.filter_by(user_id=user.id).update(
+        {"user_id": None, "event_detail": "{}", "ip_address": None, "user_agent": None},
+        synchronize_session=False,
+    )
+    db.session.delete(user)
+    db.session.commit()
+    _write_audit_event(
+        event_type="auth_account_deleted", detail={"applications": len(ids)}
+    )
+    return jsonify({"message": "Hesabınız ve başvurularınız silindi"})
 
 
 @auth_bp.route("/auth/change-username", methods=["POST"])
@@ -2523,6 +2643,18 @@ def predict():
         "reasons": describe_factors(feature_row, shap_features),
     }
 
+    # Lira loans: the instalment the person would really pay, which the model cannot see
+    currency = find_currency(data.get("currency"))
+    if currency is not None and currency.code == "TRY":
+        from app.services.bank_rates import payment_burden
+
+        burden = payment_burden(
+            float(feature_row["loan_amnt"]) * currency.rate,
+            float(feature_row["person_income"]) * currency.rate,
+        )
+        if burden:
+            response["payment_burden"] = burden
+
     if shap_features:
         response["shap_top_features"] = shap_features
         response["explanation_method"] = _explanation_method(shap_features)
@@ -2833,18 +2965,13 @@ def fairness_daily():
 
 
 # ---------------------------------------------------------------------------
-# Static files (index.html, application.html, etc.)
+# The interface is the Next.js app in frontend/; the API only points to its docs
 # ---------------------------------------------------------------------------
 
 
 @health_bp.route("/")
 def index():
-    return send_from_directory("static", "index_v2.html")
-
-
-@health_bp.route("/static/<path:filename>")
-def serve_static(filename):
-    return send_from_directory("static", filename)
+    return jsonify({"service": "FinWise API", "docs": "/apidocs", "health": "/health"})
 
 
 # ---------------------------------------------------------------------------
@@ -3242,6 +3369,20 @@ def create_app(app_instance=None):
                                 text(
                                     f"ALTER TABLE audit_logs ADD COLUMN {col} {col_type}"
                                 )
+                            )
+                    conn.commit()
+
+            # Local databases created before the privacy notice
+            if "users" in existing and not IS_PRODUCTION:
+                col_names = {c["name"] for c in inspector.get_columns("users")}
+                with db.engine.connect() as conn:
+                    for col, col_type in (
+                        ("privacy_notice_version", "VARCHAR(20)"),
+                        ("privacy_notice_accepted_at", "DATETIME"),
+                    ):
+                        if col not in col_names:
+                            conn.execute(
+                                text(f"ALTER TABLE users ADD COLUMN {col} {col_type}")
                             )
                     conn.commit()
 

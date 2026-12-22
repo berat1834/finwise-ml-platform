@@ -4,9 +4,6 @@
     "tests"
   ],
   "exclude": [
-    "backend/archive",
-    "backend/experiments",
-    "tests/legacy_scripts",
     "**/__pycache__",
     ".venv",
     "node_modules",

@@ -5,6 +5,7 @@ from werkzeug.exceptions import HTTPException
 
 logger = logging.getLogger(__name__)
 
+
 class APIError(Exception):
     def __init__(self, message, status_code=400, payload=None):
         super().__init__()
@@ -14,9 +15,10 @@ class APIError(Exception):
 
     def to_dict(self):
         rv = dict(self.payload or ())
-        rv['error'] = self.message
-        rv['status_code'] = self.status_code
+        rv["error"] = self.message
+        rv["status_code"] = self.status_code
         return rv
+
 
 def register_error_handlers(app):
     @app.errorhandler(APIError)
@@ -39,7 +41,15 @@ def register_error_handlers(app):
 
     @app.errorhandler(404)
     def not_found(error):
-        return jsonify({"error": "Not Found", "message": "The requested resource could not be found."}), 404
+        return (
+            jsonify(
+                {
+                    "error": "Not Found",
+                    "message": "The requested resource could not be found.",
+                }
+            ),
+            404,
+        )
 
     @app.errorhandler(429)
     def ratelimit_handler(e):
@@ -55,4 +65,12 @@ def register_error_handlers(app):
     def unhandled_exception(error):
         # Details go to the log only; exception text may contain SQL or file paths.
         logger.exception("Unhandled exception")
-        return jsonify({"error": "Internal Server Error", "message": "An unexpected error occurred."}), 500
+        return (
+            jsonify(
+                {
+                    "error": "Internal Server Error",
+                    "message": "An unexpected error occurred.",
+                }
+            ),
+            500,
+        )
