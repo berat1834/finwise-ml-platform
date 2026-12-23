@@ -60,6 +60,25 @@ test.describe('Authentication', () => {
     expect(sent[0]).toMatchObject({ username: 'yeni.kisi', privacy_notice_accepted: true });
   });
 
+  test('two-step verification asks for the code after the password', async ({ page }) => {
+    const codes: Record<string, unknown>[] = [];
+    await mockApi(page, {
+      '/auth/login': { body: { two_factor_required: true, challenge: 'abc' } },
+      '/auth/login/2fa': { body: { access_token: 'token', username: 'analist', role: 'analyst' } },
+      '/health': { body: { status: 'up', uptime_seconds: 1 } },
+      '/auth/me': { body: { username: 'analist', role: 'analyst' } },
+    });
+    page.on('request', (r) => { if (r.url().endsWith('/auth/login/2fa') && r.method() === 'POST') codes.push(r.postDataJSON()); });
+    await page.goto('/');
+    await login(page);
+    const step = page.getByRole('form', { name: 'İki adımlı doğrulama' });
+    await expect(step.getByText('6 haneli kodu')).toBeVisible();
+    await step.getByLabel('Doğrulama kodu').fill('123456');
+    await step.getByRole('button', { name: 'Doğrula ve Giriş Yap' }).click();
+    await expect(page.getByRole('heading', { name: 'Kredi Onay Durumunuzu Öğrenin' })).toBeVisible();
+    expect(codes[0]).toEqual({ challenge: 'abc', code: '123456' });
+  });
+
   test('returns to the login form when the session is rejected', async ({ page }) => {
     await mockApi(page, {
       '/auth/login': { body: { access_token: 'token', username: 'analist', role: 'analyst' } },

@@ -1,8 +1,26 @@
+/** With two-step verification the password step returns only a challenge. */
 export interface LoginResponse {
-  access_token: string;
-  token_type: string;
-  username: string;
-  role: string;
+  access_token?: string;
+  token_type?: string;
+  username?: string;
+  role?: string;
+  two_factor_required?: boolean;
+  challenge?: string;
+}
+
+export interface LoginSession {
+  id: number;
+  current: boolean;
+  device: string;
+  ip: string | null;
+  created_at: string;
+  last_seen_at: string;
+}
+
+export interface TwoFactorSetup {
+  secret: string;
+  uri: string;
+  qr: string;
 }
 
 export interface RegisterRequest {
@@ -213,6 +231,7 @@ export interface AdminUser {
   is_active: boolean;
   last_login: string | null;
   application_count: number;
+  two_factor_enabled?: boolean;
 }
 
 export interface AuditEntry {
@@ -246,6 +265,8 @@ export interface UserProfile {
   created_at: string | null;
   last_login: string | null;
   evaluated_count: number;
+  two_factor_enabled?: boolean;
+  recovery_codes_left?: number;
   previous_login: string | null;
   failed_logins_since_previous: number;
   recent_logins: { at: string; success: boolean; ip: string | null }[];

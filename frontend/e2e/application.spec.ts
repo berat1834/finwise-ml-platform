@@ -66,6 +66,12 @@ async function open(page: Page, role = 'analyst') {
       recent: [{ application_id: 9, created_at: '2026-01-02T10:00:00', reasons: ['Çelişki açıklaması.'] }],
     },
     '/api/v2/ai-risk-assistant': { answer: 'Yanıt metni' },
+    '/auth/sessions': { sessions: [
+      { id: 1, current: true, device: 'Chrome, Windows', ip: '10.0.0.1', created_at: '2026-01-02T10:00:00', last_seen_at: '2026-01-02T10:05:00' },
+      { id: 2, current: false, device: 'Safari, iPhone', ip: '10.0.0.2', created_at: '2026-01-01T09:00:00', last_seen_at: '2026-01-01T09:30:00' },
+    ] },
+    '/auth/2fa/setup': { secret: 'JBSWY3DPEHPK3PXP', uri: 'otpauth://totp/FinWise:ayse', qr: 'data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22/%3E' },
+    '/auth/2fa/enable': { recovery_codes: ['abcde-fghjk', 'mnpqr-stuvw'] },
     '/auth/change-username': { message: 'Kullanıcı adınız güncellendi', username: 'ayse.k', access_token: 'token2' },
   };
   await page.route(/localhost:500\d\//, async (route) => {
@@ -263,6 +269,23 @@ test('settings offer the privacy rights', async ({ page }) => {
   const privacy = page.getByRole('region', { name: 'Kişisel verilerim' });
   await expect(privacy.getByRole('button', { name: 'Verilerimi indir' })).toBeVisible();
   await expect(privacy.getByRole('button', { name: 'Hesabımı kalıcı olarak sil' })).toBeDisabled();
+});
+
+test('settings turn on two-step verification and list open sessions', async ({ page }) => {
+  await open(page);
+  await page.getByRole('button', { name: 'Ayarlar' }).first().click();
+  const sessions = page.getByRole('region', { name: 'Açık oturumlar' });
+  await expect(sessions.getByText('Bu cihaz')).toBeVisible();
+  await expect(sessions.getByRole('button', { name: 'Oturumu kapat' })).toHaveCount(1);
+
+  const tfa = page.getByRole('region', { name: 'İki adımlı doğrulama' });
+  await tfa.getByLabel('Mevcut şifreniz').fill('Sifre12345');
+  await tfa.getByRole('button', { name: 'Kurulumu başlat' }).click();
+  await expect(tfa.getByText('JBSW Y3DP EHPK 3PXP')).toBeVisible();
+  await tfa.getByLabel('Uygulamadaki 6 haneli kod').fill('123456');
+  await tfa.getByRole('button', { name: 'Doğrula ve aç' }).click();
+  await expect(tfa.getByText('abcde-fghjk')).toBeVisible();
+  await expect(tfa.getByText('bir daha gösterilmeyecek')).toBeVisible();
 });
 
 test('a close result is marked as such', async ({ page }) => {

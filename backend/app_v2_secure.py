@@ -172,6 +172,7 @@ from app.models.models import (
     ManualOverride,
     AuditLog,
     CustomerAppeal,
+    UserSession,
 )
 
 
@@ -515,21 +516,65 @@ def _credential_fingerprint(user) -> str:
     return _hashlib.sha256(user.password_hash.encode()).hexdigest()[:16]
 
 
-def _issue_token(user) -> str:
+def _issue_token(user, session_id=None) -> str:
+    """A token tied to a login session; ``session_id`` renews the current one."""
+    now = utcnow()
+    session = db.session.get(UserSession, session_id) if session_id else None
+    if session is None or session.user_id != user.id or session.revoked_at:
+        session = UserSession(
+            user_id=user.id,
+            created_at=now,
+            ip_address=request.remote_addr,
+            user_agent=(request.user_agent.string or "")[:255] or None,
+        )
+        db.session.add(session)
+    session.last_seen_at = now
+    session.expires_at = now + app.config["JWT_ACCESS_TOKEN_EXPIRES"]
+    db.session.commit()
     return create_access_token(
         identity=user.username,
         additional_claims={
             "role": user.role,
             "user_id": user.id,
             "cred": _credential_fingerprint(user),
+            "sid": session.id,
         },
     )
 
 
 def _is_token_revoked(_jwt_header, jwt_payload) -> bool:
-    """Reject tokens of deactivated/deleted users and tokens issued before a password change."""
+    """Reject tokens of deactivated/deleted users, tokens issued before a password change
+    and tokens whose login session was closed."""
     user = _resolve_user(jwt_payload.get("sub"))
-    return user is None or jwt_payload.get("cred") != _credential_fingerprint(user)
+    if user is None or jwt_payload.get("cred") != _credential_fingerprint(user):
+        return True
+    session = db.session.get(UserSession, jwt_payload.get("sid") or 0)
+    if session is None or session.user_id != user.id or session.revoked_at:
+        return True
+    now = utcnow()
+    if (
+        session.last_seen_at is None
+        or (now - session.last_seen_at).total_seconds() > 60
+    ):
+        session.last_seen_at = now
+        db.session.commit()
+    return False
+
+
+def _current_session_id():
+    from flask_jwt_extended import get_jwt
+
+    return get_jwt().get("sid")
+
+
+def _close_sessions(user_id: int, keep=None) -> int:
+    """Closes the user's open sessions, except ``keep``; returns how many were closed."""
+    query = UserSession.query.filter(
+        UserSession.user_id == user_id, UserSession.revoked_at.is_(None)
+    )
+    if keep:
+        query = query.filter(UserSession.id != keep)
+    return query.update({"revoked_at": utcnow()}, synchronize_session=False)
 
 
 def _current_di_ratio():
@@ -1730,6 +1775,7 @@ def auth_admin_list_users():
                     "is_active": bool(u.is_active),
                     "last_login": u.last_login.isoformat() if u.last_login else None,
                     "application_count": counts.get(u.id, 0),
+                    "two_factor_enabled": bool(u.totp_secret),
                 }
                 for u in User.query.order_by(User.username).all()
             ]
@@ -1773,13 +1819,24 @@ def auth_admin_update_user(user_id: int):
             ),
             400,
         )
-    if not changes and new_password is None:
+    reset_two_factor = data.get("reset_two_factor") is True
+    if not changes and new_password is None and not reset_two_factor:
         return jsonify({"error": "Değiştirilecek bilgi gönderilmedi."}), 400
 
     for name, value in changes.items():
         setattr(target, name, value)
     if new_password is not None:
         target.password_hash = generate_password_hash(new_password)
+    if reset_two_factor:
+        # For a lost phone without recovery codes; the person sets it up again
+        _clear_two_factor(target)
+        changes["two_factor_reset"] = True
+    if (
+        new_password is not None
+        or changes.get("is_active") is False
+        or reset_two_factor
+    ):
+        _close_sessions(target.id)
     db.session.commit()
     _write_audit_event(
         event_type="auth_admin_update_user",
@@ -1914,14 +1971,27 @@ def auth_login():
 
     _clear_auth_failures(username)
 
+    if user.totp_secret:
+        # The password was right; the session opens only after the code from the phone
+        return jsonify(
+            {
+                "two_factor_required": True,
+                "challenge": _two_factor_serializer().dumps(
+                    {"uid": user.id, "cred": _credential_fingerprint(user)}
+                ),
+            }
+        )
+    return _complete_login(user, t0)
+
+
+def _complete_login(user, t0: float, two_factor: bool = False):
     user.last_login = utcnow()
     db.session.commit()
-
     token = _issue_token(user)
     _write_audit_event(
         event_type="auth_login_success",
-        identity=username,
-        detail={"username": username, "role": user.role},
+        identity=user.username,
+        detail={"username": user.username, "role": user.role, "two_factor": two_factor},
         status_code=200,
         response_time_ms=(time.time() - t0) * 1000.0,
     )
@@ -1929,10 +1999,268 @@ def auth_login():
         {
             "access_token": token,
             "token_type": "Bearer",
-            "username": username,
+            "username": user.username,
             "role": user.role,
         }
     )
+
+
+def _two_factor_serializer():
+    from itsdangerous import URLSafeTimedSerializer
+
+    return URLSafeTimedSerializer(app.config["SECRET_KEY"], salt="finwise-2fa-login")
+
+
+def _check_second_factor(user, code) -> bool:
+    """A code from the authenticator app or an unused recovery code; consumes it."""
+    from app.services import two_factor
+
+    secret = two_factor.unseal(user.totp_secret, app.config["SECRET_KEY"])
+    step = two_factor.matching_step(secret, code, user.totp_last_step)
+    if step is not None:
+        user.totp_last_step = step
+        return True
+    remaining = two_factor.use_recovery_code(user.recovery_codes or [], code)
+    if remaining is not None:
+        user.recovery_codes = remaining
+        return True
+    return False
+
+
+@auth_bp.route("/auth/login/2fa", methods=["POST"])
+@limiter.limit("20 per hour")
+def auth_login_two_factor():
+    """Second step of a login: the code from the authenticator app."""
+    from itsdangerous import BadSignature, SignatureExpired
+
+    t0 = time.time()
+    data = request.get_json(silent=True) or {}
+    try:
+        claim = _two_factor_serializer().loads(
+            str(data.get("challenge", "")), max_age=300
+        )
+    except SignatureExpired:
+        return jsonify({"error": "Süre doldu. Lütfen yeniden giriş yapın."}), 401
+    except BadSignature:
+        return jsonify({"error": "Geçersiz istek. Lütfen yeniden giriş yapın."}), 401
+    user = db.session.get(User, claim.get("uid"))
+    if (
+        user is None
+        or not user.is_active
+        or not user.totp_secret
+        or claim.get("cred") != _credential_fingerprint(user)
+    ):
+        return jsonify({"error": "Geçersiz istek. Lütfen yeniden giriş yapın."}), 401
+
+    blocked, retry_after = _is_auth_temporarily_blocked(user.username)
+    if blocked:
+        return (
+            jsonify(
+                {
+                    "error": "Too many failed login attempts",
+                    "retry_after_seconds": retry_after,
+                }
+            ),
+            429,
+        )
+    if not _check_second_factor(user, data.get("code")):
+        _register_auth_failure(user.username)
+        _write_audit_event(
+            event_type="auth_login_failed",
+            identity=user.username,
+            detail={"username": user.username, "reason": "wrong_two_factor_code"},
+            status_code=401,
+        )
+        return jsonify({"error": "Kod hatalı. Uygulamadaki güncel kodu yazın."}), 401
+    _clear_auth_failures(user.username)
+    return _complete_login(user, t0, two_factor=True)
+
+
+@auth_bp.route("/auth/2fa/setup", methods=["POST"])
+@jwt_required()
+@limiter.limit("10 per hour")
+def auth_two_factor_setup():
+    """Starts turning on two-step verification: a new secret shown as a QR code."""
+    from app.services import two_factor
+
+    user = _resolve_user(get_jwt_identity())
+    data = request.get_json(silent=True) or {}
+    if not user or not check_password_hash(
+        user.password_hash, str(data.get("password", ""))
+    ):
+        return jsonify({"error": "Şifreniz hatalı"}), 400
+    if user.totp_secret:
+        return jsonify({"error": "İki adımlı doğrulama zaten açık"}), 400
+    secret = two_factor.new_secret()
+    user.totp_pending_secret = two_factor.seal(secret, app.config["SECRET_KEY"])
+    db.session.commit()
+    uri = two_factor.provisioning_uri(secret, user.username)
+    return jsonify({"secret": secret, "uri": uri, "qr": two_factor.qr_data_uri(uri)})
+
+
+@auth_bp.route("/auth/2fa/enable", methods=["POST"])
+@jwt_required()
+@limiter.limit("20 per hour")
+def auth_two_factor_enable():
+    """Finishes the setup once the phone shows a correct code; returns recovery codes."""
+    from app.services import two_factor
+
+    user = _resolve_user(get_jwt_identity())
+    if not user or not user.totp_pending_secret:
+        return jsonify({"error": "Önce kurulumu başlatın"}), 400
+    secret = two_factor.unseal(user.totp_pending_secret, app.config["SECRET_KEY"])
+    step = two_factor.matching_step(
+        secret, (request.get_json(silent=True) or {}).get("code")
+    )
+    if step is None:
+        return jsonify({"error": "Kod hatalı. Uygulamadaki güncel kodu yazın."}), 400
+    codes, hashes = two_factor.new_recovery_codes()
+    user.totp_secret = user.totp_pending_secret
+    user.totp_pending_secret = None
+    user.totp_enabled_at = utcnow()
+    user.totp_last_step = step
+    user.recovery_codes = hashes
+    db.session.commit()
+    _write_audit_event(event_type="auth_two_factor_enabled", identity=user.username)
+    return jsonify({"message": "İki adımlı doğrulama açıldı", "recovery_codes": codes})
+
+
+@auth_bp.route("/auth/2fa/disable", methods=["POST"])
+@jwt_required()
+@limiter.limit("10 per hour")
+def auth_two_factor_disable():
+    user = _resolve_user(get_jwt_identity())
+    data = request.get_json(silent=True) or {}
+    if not user or not check_password_hash(
+        user.password_hash, str(data.get("password", ""))
+    ):
+        return jsonify({"error": "Şifreniz hatalı"}), 400
+    if not user.totp_secret:
+        return jsonify({"error": "İki adımlı doğrulama zaten kapalı"}), 400
+    if not _check_second_factor(user, data.get("code")):
+        db.session.rollback()
+        return jsonify({"error": "Kod hatalı. Uygulamadaki güncel kodu yazın."}), 400
+    _clear_two_factor(user)
+    db.session.commit()
+    _write_audit_event(event_type="auth_two_factor_disabled", identity=user.username)
+    return jsonify({"message": "İki adımlı doğrulama kapatıldı"})
+
+
+def _clear_two_factor(user) -> None:
+    user.totp_secret = None
+    user.totp_pending_secret = None
+    user.totp_enabled_at = None
+    user.totp_last_step = None
+    user.recovery_codes = None
+
+
+def _device_name(user_agent: str | None) -> str:
+    """ "Chrome, Windows" from a browser's user agent text."""
+    text = user_agent or ""
+    browser = next(
+        (
+            name
+            for key, name in (
+                ("Edg/", "Edge"),
+                ("OPR/", "Opera"),
+                ("Firefox/", "Firefox"),
+                ("Chrome/", "Chrome"),
+                ("Safari/", "Safari"),
+            )
+            if key in text
+        ),
+        "Bilinmeyen tarayıcı",
+    )
+    system = next(
+        (
+            name
+            for key, name in (
+                ("Windows", "Windows"),
+                ("Android", "Android"),
+                ("iPhone", "iPhone"),
+                ("iPad", "iPad"),
+                ("Mac OS", "macOS"),
+                ("Linux", "Linux"),
+            )
+            if key in text
+        ),
+        "bilinmeyen sistem",
+    )
+    return f"{browser}, {system}"
+
+
+@auth_bp.route("/auth/sessions")
+@jwt_required()
+def auth_sessions():
+    """Open login sessions of the person, the current one first."""
+    user = _resolve_user(get_jwt_identity())
+    current = _current_session_id()
+    rows = (
+        UserSession.query.filter(
+            UserSession.user_id == user.id,
+            UserSession.revoked_at.is_(None),
+            UserSession.expires_at > utcnow(),
+        )
+        .order_by(UserSession.last_seen_at.desc())
+        .all()
+    )
+    rows.sort(key=lambda s: s.id != current)
+    return jsonify(
+        {
+            "sessions": [
+                {
+                    "id": s.id,
+                    "current": s.id == current,
+                    "device": _device_name(s.user_agent),
+                    "ip": s.ip_address,
+                    "created_at": s.created_at.isoformat(),
+                    "last_seen_at": s.last_seen_at.isoformat(),
+                }
+                for s in rows
+            ]
+        }
+    )
+
+
+@auth_bp.route("/auth/sessions/<int:session_id>", methods=["DELETE"])
+@jwt_required()
+def auth_close_session(session_id: int):
+    user = _resolve_user(get_jwt_identity())
+    session = db.session.get(UserSession, session_id)
+    if session is None or session.user_id != user.id:
+        return jsonify({"error": "Oturum bulunamadı"}), 404
+    session.revoked_at = session.revoked_at or utcnow()
+    db.session.commit()
+    _write_audit_event(
+        event_type="auth_session_closed",
+        identity=user.username,
+        detail={"session": session_id},
+    )
+    return jsonify({"message": "Oturum kapatıldı"})
+
+
+@auth_bp.route("/auth/sessions/close-others", methods=["POST"])
+@jwt_required()
+def auth_close_other_sessions():
+    user = _resolve_user(get_jwt_identity())
+    closed = _close_sessions(user.id, keep=_current_session_id())
+    db.session.commit()
+    _write_audit_event(
+        event_type="auth_other_sessions_closed",
+        identity=user.username,
+        detail={"closed": closed},
+    )
+    return jsonify({"message": "Diğer oturumlar kapatıldı", "closed": closed})
+
+
+@auth_bp.route("/auth/logout", methods=["POST"])
+@jwt_required()
+def auth_logout():
+    session = db.session.get(UserSession, _current_session_id() or 0)
+    if session is not None:
+        session.revoked_at = session.revoked_at or utcnow()
+        db.session.commit()
+    return jsonify({"message": "Çıkış yapıldı"})
 
 
 @auth_bp.route("/auth/me", methods=["GET"])
@@ -1990,6 +2318,8 @@ def auth_me():
                 else None
             ),
             "evaluated_count": evaluated_count,
+            "two_factor_enabled": bool(user.totp_secret),
+            "recovery_codes_left": len(user.recovery_codes or []),
             "previous_login": previous.isoformat() if previous else None,
             "failed_logins_since_previous": failed_since,
             "recent_logins": [
@@ -2043,6 +2373,9 @@ def auth_change_password():
         return jsonify({"error": "Yeni şifre mevcut şifreyle aynı olamaz"}), 400
 
     user.password_hash = generate_password_hash(new_password)
+    # Older tokens stop working anyway; the list of open sessions should say so too
+    current = _current_session_id()
+    _close_sessions(user.id, keep=current)
     db.session.commit()
 
     _write_audit_event(
@@ -2056,7 +2389,7 @@ def auth_change_password():
         jsonify(
             {
                 "message": "Şifreniz başarıyla güncellendi",
-                "access_token": _issue_token(user),
+                "access_token": _issue_token(user, session_id=current),
             }
         ),
         200,
@@ -2206,6 +2539,7 @@ def auth_delete_account():
         {"user_id": None, "event_detail": "{}", "ip_address": None, "user_agent": None},
         synchronize_session=False,
     )
+    UserSession.query.filter_by(user_id=user.id).delete(synchronize_session=False)
     db.session.delete(user)
     db.session.commit()
     _write_audit_event(
@@ -2263,7 +2597,7 @@ def auth_change_username():
         {
             "message": "Kullanıcı adınız güncellendi",
             "username": new_username,
-            "access_token": _issue_token(user),
+            "access_token": _issue_token(user, session_id=_current_session_id()),
         }
     )
 
@@ -3415,6 +3749,11 @@ def create_app(app_instance=None):
                     for col, col_type in (
                         ("privacy_notice_version", "VARCHAR(20)"),
                         ("privacy_notice_accepted_at", "DATETIME"),
+                        ("totp_secret", "VARCHAR(255)"),
+                        ("totp_pending_secret", "VARCHAR(255)"),
+                        ("totp_enabled_at", "DATETIME"),
+                        ("totp_last_step", "INTEGER"),
+                        ("recovery_codes", "JSON"),
                     ):
                         if col not in col_names:
                             conn.execute(

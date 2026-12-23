@@ -69,7 +69,8 @@ export default function RegisterForm({ onAuthenticated, onSwitchToLogin }: Regis
       });
       // Auto-login right after successful registration
       const res = await login(trimmedUsername, password);
-      onAuthenticated(res.access_token, res.username, res.role);
+      // A new account has no two-step verification yet, so this always returns a token
+      if (res.access_token) onAuthenticated(res.access_token, res.username ?? trimmedUsername, res.role ?? "analyst");
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Kayıt başarısız oldu.");
     } finally {

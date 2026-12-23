@@ -221,7 +221,7 @@ export async function createUser(data: { username: string; email: string; passwo
   }
 }
 
-export async function updateUser(id: number, changes: { role?: string; is_active?: boolean; new_password?: string }): Promise<void> {
+export async function updateUser(id: number, changes: { role?: string; is_active?: boolean; new_password?: string; reset_two_factor?: boolean }): Promise<void> {
   await fetchApi(`/auth/admin/users/${id}`, { method: "PATCH", body: JSON.stringify(changes) });
 }
 
@@ -260,6 +260,45 @@ export async function register(data: RegisterRequest): Promise<RegisterResponse>
 /**
  * Aktif oturumdaki kullanıcının profil bilgilerini getirir.
  */
+/** Second login step: the 6-digit code from the authenticator app, or a recovery code. */
+export async function loginTwoFactor(challenge: string, code: string): Promise<LoginResponse> {
+  return fetchApi<LoginResponse>("/auth/login/2fa", { method: "POST", body: JSON.stringify({ challenge, code }) });
+}
+
+export async function startTwoFactor(password: string) {
+  return fetchApi<import("@/types").TwoFactorSetup>("/auth/2fa/setup", { method: "POST", body: JSON.stringify({ password }) });
+}
+
+export async function enableTwoFactor(code: string): Promise<{ recovery_codes: string[] }> {
+  return fetchApi<{ recovery_codes: string[] }>("/auth/2fa/enable", { method: "POST", body: JSON.stringify({ code }) });
+}
+
+export async function disableTwoFactor(password: string, code: string): Promise<void> {
+  await fetchApi("/auth/2fa/disable", { method: "POST", body: JSON.stringify({ password, code }) });
+}
+
+export async function getSessions() {
+  return fetchApi<{ sessions: import("@/types").LoginSession[] }>("/auth/sessions");
+}
+
+export async function closeSession(id: number): Promise<void> {
+  await fetchApi(`/auth/sessions/${id}`, { method: "DELETE" });
+}
+
+export async function closeOtherSessions(): Promise<number> {
+  return (await fetchApi<{ closed: number }>("/auth/sessions/close-others", { method: "POST", body: "{}" })).closed;
+}
+
+/** Ends the session on the server too, then forgets the token. */
+export async function signOut(): Promise<void> {
+  try {
+    await fetchApi("/auth/logout", { method: "POST", body: "{}" });
+  } catch {
+    // Already invalid or offline: forgetting the token is still the right thing
+  }
+  useAuthStore.getState().logout();
+}
+
 export async function getUserProfile() {
   return fetchApi<import("@/types").UserProfile>("/auth/me");
 }

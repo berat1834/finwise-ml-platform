@@ -40,6 +40,12 @@ class User(BaseModel):
     # KVKK: which privacy notice the person confirmed reading, and when (self sign-up only)
     privacy_notice_version = db.Column(db.String(20))
     privacy_notice_accepted_at = db.Column(db.DateTime)
+    # Two-step verification: the secret is encrypted, used windows cannot be replayed
+    totp_secret = db.Column(db.String(255))
+    totp_pending_secret = db.Column(db.String(255))
+    totp_enabled_at = db.Column(db.DateTime)
+    totp_last_step = db.Column(db.Integer)
+    recovery_codes = db.Column(db.JSON)  # hashes of unused codes
 
     # Relationships - specify foreign_keys to avoid ambiguity
     applications = db.relationship(
@@ -75,6 +81,23 @@ class User(BaseModel):
 
     def __repr__(self):
         return f"<User {self.username}>"
+
+
+class UserSession(BaseModel):
+    """One login on one device; a token is only valid while its session is open."""
+
+    __tablename__ = "user_sessions"
+
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(
+        db.Integer, db.ForeignKey("users.id"), nullable=False, index=True
+    )
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    last_seen_at = db.Column(db.DateTime, default=datetime.utcnow)
+    expires_at = db.Column(db.DateTime)
+    ip_address = db.Column(db.String(45))
+    user_agent = db.Column(db.String(255))
+    revoked_at = db.Column(db.DateTime)
 
 
 class Application(BaseModel):

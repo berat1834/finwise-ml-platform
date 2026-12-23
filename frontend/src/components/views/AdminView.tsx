@@ -26,6 +26,11 @@ const EVENTS: Record<string, string> = {
   auth_change_password_failed_wrong_current: "Şifre değiştiremedi (mevcut şifre yanlış)",
   auth_update_profile_success: "E-postasını güncelledi",
   auth_change_username_success: "Kullanıcı adını değiştirdi",
+  auth_two_factor_enabled: "İki adımlı doğrulamayı açtı",
+  auth_two_factor_disabled: "İki adımlı doğrulamayı kapattı",
+  auth_session_closed: "Bir oturumunu kapattı",
+  auth_other_sessions_closed: "Diğer oturumlarını kapattı",
+  auth_account_deleted: "Hesabını sildi",
   auth_change_username_failed_wrong_password: "Kullanıcı adını değiştiremedi (şifre yanlış)",
   auth_admin_create_user_success: "Kullanıcı ekledi",
   auth_admin_update_user: "Kullanıcı bilgisini değiştirdi",
@@ -177,6 +182,9 @@ export default function AdminView({ onChanged }: { onChanged?: () => void }) {
                       {self ? <span className="text-slate-500 dark:text-slate-400">Ayarlar ekranını kullanın</span> : (
                         <div className="flex gap-2">
                           <button className={smallButton} disabled={busy} onClick={() => { setPasswordFor(user); setNewPassword(""); }}>Yeni şifre ver</button>
+                          {user.two_factor_enabled && (
+                            <button className={smallButton} disabled={busy} title="Telefonunu kaybeden ve kurtarma kodu kalmayan kullanıcı için" onClick={() => run(() => updateUser(user.id, { reset_two_factor: true }), `${user.username} için iki adımlı doğrulama sıfırlandı; açık oturumları kapatıldı.`)}>İki adımlı doğrulamayı sıfırla</button>
+                          )}
                           <button className={smallButton} disabled={busy} onClick={() => run(() => updateUser(user.id, { is_active: !user.is_active }), user.is_active ? `${user.username} hesabı kapatıldı.` : `${user.username} hesabı açıldı.`)}>
                             {user.is_active ? "Hesabı kapat" : "Hesabı aç"}
                           </button>

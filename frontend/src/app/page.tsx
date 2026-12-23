@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { CreditCard, ShieldCheck, TrendingUp, Wallet, LogOut, Loader2, Moon, Sun, History, RefreshCw, X } from "lucide-react";
-import { getApplicationsHistory, getDashboardStats, getHealth, getUserProfile, login } from "@/lib/api";
+import { getApplicationsHistory, getDashboardStats, getHealth, getUserProfile, login, loginTwoFactor, signOut } from "@/lib/api";
 import { asCurrency, formatMoney } from "@/lib/currency";
 import { formatPercent, formatRisk } from "@/lib/labels";
 import { Application, DashboardStats } from "@/types";
@@ -96,14 +96,22 @@ export default function Dashboard() {
     }
   };
 
+  const [challenge, setChallenge] = useState("");
+  const [code, setCode] = useState("");
+
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsLoggingIn(true);
     setLoginError("");
     try {
-      const res = await login(username, password);
-      if (res.access_token) {
-        authLogin(res.access_token, res.username, res.role);
+      const res = challenge ? await loginTwoFactor(challenge, code) : await login(username, password);
+      if (res.two_factor_required && res.challenge) {
+        setChallenge(res.challenge);
+        setCode("");
+      } else if (res.access_token) {
+        setChallenge("");
+        setActiveTab("dashboard"); // a new session starts on the application form
+        authLogin(res.access_token, res.username ?? username, res.role ?? "analyst");
         // fetchData is called by the useEffect watching isAuthenticated
       }
     } catch (err: unknown) {
@@ -123,7 +131,7 @@ export default function Dashboard() {
       clearTimeout(inactivityTimer);
       // 5 minutes = 300,000 ms
       inactivityTimer = setTimeout(() => {
-        logout();
+        void signOut();
       }, 5 * 60 * 1000);
     };
 
@@ -165,6 +173,21 @@ export default function Dashboard() {
               onSwitchToLogin={() => { setAuthView('login'); setLoginError(""); }}
             />
           ) : (
+          challenge ? (
+          <form onSubmit={handleLogin} className="space-y-4" aria-label="İki adımlı doğrulama">
+            <p className="text-sm text-slate-600 dark:text-slate-300">Şifreniz doğru. Telefonunuzdaki doğrulama uygulamasında (Google Authenticator gibi) FinWise için görünen <strong>6 haneli kodu</strong> yazın.</p>
+            <div>
+              <label htmlFor="login-code" className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Doğrulama kodu</label>
+              <input id="login-code" autoComplete="one-time-code" inputMode="text" autoFocus required value={code} onChange={(e) => setCode(e.target.value)} placeholder="123456" className="w-full px-4 py-2 rounded-xl bg-slate-50 dark:bg-dark-900 border border-slate-200 dark:border-dark-700 text-slate-900 dark:text-white text-lg tracking-widest focus:ring-2 focus:ring-brand-500 outline-none" />
+              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Telefonunuz yanınızda değilse kurtarma kodlarınızdan birini yazın; her kod bir kez çalışır.</p>
+            </div>
+            {loginError && <p role="alert" className="text-red-500 text-sm">{loginError}</p>}
+            <button type="submit" disabled={isLoggingIn} className="w-full py-3 bg-brand-600 hover:bg-brand-700 text-white rounded-xl font-medium transition-all shadow-md flex justify-center items-center">
+              {isLoggingIn ? <Loader2 className="animate-spin" /> : "Doğrula ve Giriş Yap"}
+            </button>
+            <button type="button" onClick={() => { setChallenge(""); setLoginError(""); }} className="w-full text-sm text-slate-500 dark:text-slate-400 hover:text-slate-700">Geri dön</button>
+          </form>
+          ) : (
           <form onSubmit={handleLogin} className="space-y-4">
             <div>
               <label htmlFor="login-username" className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">Kullanıcı Adı</label>
@@ -191,7 +214,7 @@ export default function Dashboard() {
               </button>
             </p>
           </form>
-          )}
+          ))}
         </div>
       </div>
     );
@@ -235,7 +258,7 @@ export default function Dashboard() {
               <p className="text-sm font-medium text-slate-700 dark:text-slate-200">{authUsername || "Kullanıcı"}</p>
               {isAdmin && <p className="text-xs font-semibold text-brand-700 dark:text-brand-300">Yönetici</p>}
             </div>
-            <button onClick={() => { setActiveTab("dashboard"); logout(); }} className="w-9 h-9 rounded-full bg-red-100 dark:bg-red-900/30 flex items-center justify-center text-red-600 font-bold border border-red-200 dark:border-red-800 hover:bg-red-200 transition-colors" title="Çıkış Yap" aria-label="Oturumu kapat">
+            <button onClick={() => { setActiveTab("dashboard"); void signOut(); }} className="w-9 h-9 rounded-full bg-red-100 dark:bg-red-900/30 flex items-center justify-center text-red-600 font-bold border border-red-200 dark:border-red-800 hover:bg-red-200 transition-colors" title="Çıkış Yap" aria-label="Oturumu kapat">
               <LogOut size={16} />
             </button>
           </div>

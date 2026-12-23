@@ -20,7 +20,9 @@ import {
 } from "lucide-react";
 import { useTheme } from "next-themes";
 import { useAuthStore } from "@/lib/store";
-import { getUserProfile, changePassword, changeUsername, deleteAccount, downloadMyData, updateProfile } from "@/lib/api";
+import TwoFactorCard from "@/components/TwoFactorCard";
+import SessionsCard from "@/components/SessionsCard";
+import { getUserProfile, changePassword, changeUsername, deleteAccount, downloadMyData, signOut, updateProfile } from "@/lib/api";
 import PrivacyNoticeDialog from "@/components/PrivacyNotice";
 import { UserProfile } from "@/types";
 
@@ -46,7 +48,7 @@ const emptySubscribe = () => () => {};
 
 export default function SettingsView() {
   const { theme, setTheme } = useTheme();
-  const { username: authUsername, role: authRole, logout } = useAuthStore();
+  const { username: authUsername, role: authRole } = useAuthStore();
   const mounted = useSyncExternalStore(emptySubscribe, () => true, () => false);
 
   // User profile state
@@ -234,7 +236,7 @@ export default function SettingsView() {
           </p>
         </div>
         <button
-          onClick={logout}
+          onClick={() => void signOut()}
           className="flex items-center gap-2 px-4 py-2 bg-red-50 text-red-600 dark:bg-red-900/20 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-900/30 text-sm font-medium rounded-xl transition border border-red-200 dark:border-red-800/40"
         >
           <LogOut size={16} /> Güvenli Çıkış
@@ -516,6 +518,10 @@ export default function SettingsView() {
                 Aktif
               </span>
             </div>
+
+            <TwoFactorCard enabled={Boolean(profile?.two_factor_enabled)} codesLeft={profile?.recovery_codes_left ?? 0} onChanged={() => { getUserProfile().then(setProfile).catch(() => undefined); }} />
+
+            <SessionsCard />
 
             {/* Giriş geçmişi */}
             {(profile?.recent_logins?.length ?? 0) > 0 && (
